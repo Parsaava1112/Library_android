@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -57,7 +58,10 @@ class AppThemes {
     required int paletteIndex,
     required Brightness brightness,
   }) {
-    final p = palettes[paletteIndex];
+    // جلوگیری از خطا در صورت دریافت اندیس نامعتبر
+    final safeIndex = paletteIndex.clamp(0, palettes.length - 1);
+    final p = palettes[safeIndex];
+
     final isDark = brightness == Brightness.dark;
 
     final scheme = ColorScheme.fromSeed(
@@ -68,20 +72,24 @@ class AppThemes {
       secondary: isDark ? p.accent : p.secondary,
       tertiary: p.accent,
       surface: isDark ? const Color(0xFF1A1A1A) : p.surface,
-      background: isDark ? p.darkBg : p.surface,
       onPrimary: isDark ? Colors.black : Colors.white,
       onSurface: isDark ? Colors.white : const Color(0xFF1A1A1A),
+    );
+
+    final textTheme = GoogleFonts.vazirmatnTextTheme(
+      isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     );
 
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: scheme.background,
+
+      scaffoldBackgroundColor: isDark ? p.darkBg : p.surface,
+
       fontFamily: GoogleFonts.vazirmatn().fontFamily,
-      textTheme: GoogleFonts.vazirmatnTextTheme(
-        isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
-      ),
+      textTheme: textTheme,
+
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
@@ -94,7 +102,9 @@ class AppThemes {
           color: scheme.onSurface,
         ),
       ),
-      cardTheme: CardTheme(
+
+      // اصلاح اصلی: CardTheme به CardThemeData تغییر کرده است.
+      cardTheme: CardThemeData(
         color: isDark
             ? Colors.white.withOpacity(0.06)
             : Colors.white.withOpacity(0.85),
@@ -108,11 +118,15 @@ class AppThemes {
         ),
         clipBehavior: Clip.antiAlias,
       ),
+
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
-          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 28,
+            vertical: 16,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -123,6 +137,7 @@ class AppThemes {
           ),
         ),
       ),
+
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: isDark
@@ -141,23 +156,38 @@ class AppThemes {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(color: scheme.primary, width: 2),
+          borderSide: BorderSide(
+            color: scheme.primary,
+            width: 2,
+          ),
         ),
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 20,
+          vertical: 18,
+        ),
       ),
+
       chipTheme: ChipThemeData(
-        backgroundColor: isDark ? Colors.white.withOpacity(0.08) : Colors.white,
+        backgroundColor: isDark
+            ? Colors.white.withOpacity(0.08)
+            : Colors.white,
         selectedColor: scheme.primary,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(30),
         ),
-        side: BorderSide(color: scheme.primary.withOpacity(0.2)),
-        labelStyle: GoogleFonts.vazirmatn(fontWeight: FontWeight.w600),
+        side: BorderSide(
+          color: scheme.primary.withOpacity(0.2),
+        ),
+        labelStyle: GoogleFonts.vazirmatn(
+          fontWeight: FontWeight.w600,
+        ),
       ),
+
       snackBarTheme: SnackBarThemeData(
         backgroundColor: scheme.primary,
-        contentTextStyle: GoogleFonts.vazirmatn(color: scheme.onPrimary),
+        contentTextStyle: GoogleFonts.vazirmatn(
+          color: scheme.onPrimary,
+        ),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
