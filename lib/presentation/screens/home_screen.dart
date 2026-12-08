@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -28,11 +29,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   List<BookModel> _books = [];
   List<BookModel> _filteredBooks = [];
+
   UserModel? _user;
   Map<String, dynamic> _stats = {};
+
   bool _loading = true;
+
   String _selectedCategory = 'همه';
-  // 👇 اضافه شدن «کتاب انگلیسی» به لیست دسته‌بندی‌ها
+
   final List<String> _categories = [
     'همه',
     'کتاب',
@@ -47,28 +51,44 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadAll();
   }
 
+  // ==================== Load Data ====================
+
   Future<void> _loadAll() async {
-    setState(() => _loading = true);
+    if (!mounted) return;
+
+    setState(() {
+      _loading = true;
+    });
+
     try {
       await AchievementService.initialize();
 
       List<BookModel> books = [];
+
       try {
         final serverAvailable = await ApiService.isServerAvailable();
+
         if (serverAvailable) {
-          debugPrint('📚 Server available, fetching books...');
+          debugPrint('Server available. Fetching books...');
+
           books = await ApiService.fetchBooksAndCache();
-          debugPrint('📚 Books from server: ${books.length}');
+
+          debugPrint('Books from server: ${books.length}');
         } else {
-          debugPrint('⚠️ Server not available, using local DB');
+          debugPrint('Server unavailable. Using local database.');
         }
       } catch (e) {
-        debugPrint('❌ Server fetch error: $e');
+        debugPrint('Server fetch error: $e');
       }
 
+      // استفاده از دیتابیس محلی در صورت نبود کتاب از سرور
       if (books.isEmpty) {
-        books = await DBHelper.getAllBooks();
-        debugPrint('📚 Books from local DB: ${books.length}');
+        try {
+          books = await DBHelper.getAllBooks();
+          debugPrint('Books from local DB: ${books.length}');
+        } catch (e) {
+          debugPrint('Local DB error: $e');
+        }
       }
 
       final user = await ApiService.getCurrentUser();
@@ -79,40 +99,54 @@ class _HomeScreenState extends State<HomeScreen> {
         'current_streak': 0,
         'xp': 0,
       };
+
       if (user?.id != null) {
-        stats = await DBHelper.getUserStats(user!.id!);
-        await AchievementService.checkAndUnlock(user.id!);
+        try {
+          stats = await DBHelper.getUserStats(user!.id!);
+
+          await AchievementService.checkAndUnlock(user.id!);
+        } catch (e) {
+          debugPrint('Stats loading error: $e');
+        }
       }
 
       if (!mounted) return;
+
       setState(() {
         _books = books;
         _user = user;
         _stats = stats;
+
         _applyFilter();
+
         _loading = false;
       });
     } catch (e) {
-      debugPrint('Load error: $e');
-      if (mounted) setState(() => _loading = false);
+      debugPrint('Home loading error: $e');
+
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
+  // ==================== Filtering ====================
+
   void _applyFilter() {
     if (_selectedCategory == 'همه') {
-      _filteredBooks = List.from(_books);
-  // 👇 فیلتر بر اساس دسته‌بندی جدید
-  void _applyFilter() {
-    if (_selectedCategory == 'همه') {
-      _filteredBooks = List.from(_books);
+      _filteredBooks = List<BookModel>.from(_books);
     } else if (_selectedCategory == 'کتاب انگلیسی') {
-      // فیلتر بر اساس زبان انگلیسی
       _filteredBooks = _books
-          .where((b) => b.language == 'en')
+          .where((book) => book.language.toLowerCase() == 'en')
           .toList();
     } else {
       final type = _getTypeFromCategory(_selectedCategory);
-      _filteredBooks = _books.where((b) => b.type == type).toList();
+
+      _filteredBooks = _books
+          .where((book) => book.type.toLowerCase() == type)
+          .toList();
     }
   }
 
@@ -127,34 +161,50 @@ class _HomeScreenState extends State<HomeScreen> {
     switch (category) {
       case 'کتاب':
         return 'pdf';
+
       case 'کتاب صوتی':
         return 'audio';
+
       case 'پادکست تصویری':
         return 'video';
+
       default:
         return 'pdf';
     }
   }
 
-  int get _xp => (_stats['xp'] as num?)?.toInt() ?? 0;
-  int get _level => AchievementService.levelForXp(_xp);
+  // ==================== XP and Level ====================
+
+  int get _xp {
+    return (_stats['xp'] as num?)?.toInt() ?? 0;
+  }
+
+  int get _level {
+    return AchievementService.levelForXp(_xp);
+  }
+
+  // ==================== Manual Sync ====================
 
   Future<void> _manualSync() async {
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
             const SizedBox(
-              width: 16,
-              height: 16,
+              width: 18,
+              height: 18,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: Colors.white,
               ),
             ),
             const SizedBox(width: 12),
-            Text('در حال همگام‌سازی...', style: GoogleFonts.vazirmatn()),
+            Text(
+              'در حال همگام‌سازی...',
+              style: GoogleFonts.vazirmatn(),
+            ),
           ],
         ),
         duration: const Duration(seconds: 2),
@@ -164,11 +214,15 @@ class _HomeScreenState extends State<HomeScreen> {
     await _loadAll();
 
     if (!mounted) return;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
-            const Icon(Icons.check_circle_rounded, color: Colors.white),
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Colors.white,
+            ),
             const SizedBox(width: 10),
             Text(
               '${_books.length} اثر بارگذاری شد',
@@ -181,36 +235,48 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // ==================== Build ====================
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeController = context.watch<ThemeController>();
 
     return Scaffold(
-      backgroundColor: theme.colorScheme.background,
+      backgroundColor: theme.colorScheme.surface,
+
       floatingActionButton: FloatingActionButton(
         onPressed: _manualSync,
         backgroundColor: theme.colorScheme.primary,
         tooltip: 'همگام‌سازی با سرور',
-        child: const Icon(Icons.sync_rounded, color: Colors.white),
+        child: const Icon(
+          Icons.sync_rounded,
+          color: Colors.white,
+        ),
       ),
+
       body: AnimatedBackground(
         blobCount: 5,
         intensity: 0.8,
         child: SafeArea(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(
+                  child: CircularProgressIndicator(),
+                )
               : RefreshIndicator(
                   onRefresh: _loadAll,
                   color: theme.colorScheme.primary,
                   child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       _buildAppBar(theme, themeController),
                       _buildWelcomeBanner(theme),
                       _buildStatsRow(theme),
                       _buildCategoryChips(theme),
                       _buildBookList(theme),
-                      const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                      const SliverToBoxAdapter(
+                        child: SizedBox(height: 100),
+                      ),
                     ],
                   ),
                 ),
@@ -221,15 +287,23 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ==================== AppBar ====================
 
-  Widget _buildAppBar(ThemeData theme, ThemeController themeController) {
+  Widget _buildAppBar(
+    ThemeData theme,
+    ThemeController themeController,
+  ) {
     return SliverAppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
       floating: true,
       pinned: false,
       expandedHeight: 80,
+
       flexibleSpace: FlexibleSpaceBar(
-        titlePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        titlePadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 8,
+        ),
+
         title: Row(
           children: [
             DiceBearAvatar(
@@ -239,11 +313,15 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const ProfileScreen()),
+                  MaterialPageRoute(
+                    builder: (_) => const ProfileScreen(),
+                  ),
                 ).then((_) => _loadAll());
               },
             ),
+
             const SizedBox(width: 12),
+
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -251,12 +329,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Text(
                     'سلام، ${_user?.name.split(' ').first ?? 'کاربر'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.vazirmatn(
                       fontSize: 15,
                       fontWeight: FontWeight.bold,
                       color: theme.colorScheme.onSurface,
                     ),
                   ),
+
                   Text(
                     'کتابخانه شهید بهشتی',
                     style: GoogleFonts.vazirmatn(
@@ -270,8 +351,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+
       actions: [
         IconButton(
+          tooltip: 'تغییر پوسته',
           icon: Icon(
             themeController.isDark
                 ? Icons.light_mode_rounded
@@ -280,13 +363,19 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           onPressed: () => themeController.toggle(),
         ),
+
         IconButton(
-          icon: Icon(Icons.settings_rounded,
-              color: theme.colorScheme.onSurface),
+          tooltip: 'تنظیمات',
+          icon: Icon(
+            Icons.settings_rounded,
+            color: theme.colorScheme.onSurface,
+          ),
           onPressed: () {
             Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              MaterialPageRoute(
+                builder: (_) => const SettingsScreen(),
+              ),
             );
           },
         ),
@@ -297,16 +386,22 @@ class _HomeScreenState extends State<HomeScreen> {
   // ==================== Welcome Banner ====================
 
   Widget _buildWelcomeBanner(ThemeData theme) {
-    final xpInLevel = AchievementService.xpInCurrentLevel(_xp).toDouble();
-    final xpNeeded = AchievementService.xpForLevel(_level).toDouble();
-    final progress =
-        xpNeeded > 0 ? (xpInLevel / xpNeeded).clamp(0.0, 1.0) : 0.0;
+    final xpInLevel =
+        AchievementService.xpInCurrentLevel(_xp).toDouble();
+
+    final xpNeeded =
+        AchievementService.xpForLevel(_level).toDouble();
+
+    final progress = xpNeeded > 0
+        ? (xpInLevel / xpNeeded).clamp(0.0, 1.0)
+        : 0.0;
 
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
         child: Container(
           padding: const EdgeInsets.all(20),
+
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topRight,
@@ -317,7 +412,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 theme.colorScheme.secondary.withOpacity(0.9),
               ],
             ),
+
             borderRadius: BorderRadius.circular(24),
+
             boxShadow: [
               BoxShadow(
                 color: theme.colorScheme.primary.withOpacity(0.3),
@@ -326,6 +423,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -337,10 +435,15 @@ class _HomeScreenState extends State<HomeScreen> {
                       color: Colors.white.withOpacity(0.25),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(Icons.auto_awesome,
-                        color: Colors.white, size: 26),
+                    child: const Icon(
+                      Icons.auto_awesome,
+                      color: Colors.white,
+                      size: 26,
+                    ),
                   ),
+
                   const SizedBox(width: 12),
+
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,6 +456,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: Colors.white,
                           ),
                         ),
+
                         Text(
                           '$_xp XP کل',
                           style: GoogleFonts.vazirmatn(
@@ -363,8 +467,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                   ),
-                  // دکمه دستاوردها
-                  InkWell(
+
+                  _bannerButton(
+                    icon: Icons.workspace_premium_rounded,
+                    tooltip: 'دستاوردها',
                     onTap: () {
                       Navigator.push(
                         context,
@@ -373,20 +479,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ).then((_) => _loadAll());
                     },
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.25),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(Icons.workspace_premium_rounded,
-                          color: Colors.white, size: 22),
-                    ),
                   ),
+
                   const SizedBox(width: 8),
-                  // دکمه لیدربورد
-                  InkWell(
+
+                  _bannerButton(
+                    icon: Icons.emoji_events_rounded,
+                    tooltip: 'جدول رتبه‌بندی',
                     onTap: () {
                       Navigator.push(
                         context,
@@ -395,30 +494,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ).then((_) => _loadAll());
                     },
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.25),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(Icons.emoji_events_rounded,
-                          color: Colors.white, size: 22),
-                    ),
                   ),
                 ],
               ),
+
               const SizedBox(height: 16),
+
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: LinearProgressIndicator(
                   value: progress,
                   minHeight: 8,
                   backgroundColor: Colors.white.withOpacity(0.2),
-                  valueColor: const AlwaysStoppedAnimation(Colors.white),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(Colors.white),
                 ),
               ),
+
               const SizedBox(height: 8),
+
               Text(
                 '${xpInLevel.toInt()} / ${xpNeeded.toInt()} XP تا سطح ${_level + 1}',
                 style: GoogleFonts.vazirmatn(
@@ -431,7 +525,37 @@ class _HomeScreenState extends State<HomeScreen> {
         )
             .animate()
             .fadeIn(duration: 500.ms)
-            .slideY(begin: 0.15, end: 0, curve: Curves.easeOutCubic),
+            .slideY(
+              begin: 0.15,
+              end: 0,
+              curve: Curves.easeOutCubic,
+            ),
+      ),
+    );
+  }
+
+  Widget _bannerButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(0.25),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Icon(
+            icon,
+            color: Colors.white,
+            size: 22,
+          ),
+        ),
       ),
     );
   }
@@ -439,13 +563,21 @@ class _HomeScreenState extends State<HomeScreen> {
   // ==================== Stats Row ====================
 
   Widget _buildStatsRow(ThemeData theme) {
-    final booksRead = (_stats['total_books_read'] as num?)?.toInt() ?? 0;
-    final minutes = (_stats['total_minutes_read'] as num?)?.toInt() ?? 0;
-    final streak = (_stats['current_streak'] as num?)?.toInt() ?? 0;
+    final booksRead =
+        (_stats['total_books_read'] as num?)?.toInt() ?? 0;
+
+    final minutes =
+        (_stats['total_minutes_read'] as num?)?.toInt() ?? 0;
+
+    final streak =
+        (_stats['current_streak'] as num?)?.toInt() ?? 0;
 
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 8,
+        ),
         child: Row(
           children: [
             _statCard(
@@ -455,7 +587,9 @@ class _HomeScreenState extends State<HomeScreen> {
               value: '$booksRead',
               color: theme.colorScheme.primary,
             ),
+
             const SizedBox(width: 12),
+
             _statCard(
               theme,
               icon: Icons.timer_rounded,
@@ -463,7 +597,9 @@ class _HomeScreenState extends State<HomeScreen> {
               value: '$minutes',
               color: Colors.orange,
             ),
+
             const SizedBox(width: 12),
+
             _statCard(
               theme,
               icon: Icons.local_fire_department_rounded,
@@ -489,11 +625,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
+        padding: const EdgeInsets.symmetric(
+          vertical: 16,
+          horizontal: 8,
+        ),
+
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: color.withOpacity(0.15), width: 1.5),
+          border: Border.all(
+            color: color.withOpacity(0.15),
+            width: 1.5,
+          ),
+
           boxShadow: [
             BoxShadow(
               color: color.withOpacity(0.08),
@@ -502,10 +646,17 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
+
         child: Column(
           children: [
-            Icon(icon, color: color, size: 26),
+            Icon(
+              icon,
+              color: color,
+              size: 26,
+            ),
+
             const SizedBox(height: 8),
+
             Text(
               value,
               style: GoogleFonts.vazirmatn(
@@ -514,6 +665,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: theme.colorScheme.onSurface,
               ),
             ),
+
             Text(
               label,
               style: GoogleFonts.vazirmatn(
@@ -533,45 +685,36 @@ class _HomeScreenState extends State<HomeScreen> {
     return SliverToBoxAdapter(
       child: SizedBox(
         height: 60,
+
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: _categories.length,
-          itemBuilder: (context, i) {
-            final cat = _categories[i];
-            final active = _selectedCategory == cat;
-            return Padding(
-              padding: const EdgeInsets.only(left: 8, top: 8, bottom: 8),
-              child: ChoiceChip(
-                label: Text(cat),
-                selected: active,
-                onSelected: (_) => _filterBooks(cat),
-                labelStyle: GoogleFonts.vazirmatn(
-                  color:
-                      active ? Colors.white : theme.colorScheme.onSurface,
-                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
-                  fontSize: 13,
-                ),
-                selectedColor: theme.colorScheme.primary,
-                backgroundColor: theme.colorScheme.surface,
-                side: BorderSide(
-                  color: active
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.primary.withOpacity(0.2),
-            final isEnglish = cat == 'کتاب انگلیسی';
 
-            // 👇 رنگ متفاوت برای کتاب انگلیسی
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+
+          itemCount: _categories.length,
+
+          itemBuilder: (context, index) {
+            final category = _categories[index];
+
+            final active = _selectedCategory == category;
+
+            final isEnglish = category == 'کتاب انگلیسی';
+
             final activeColor = isEnglish
                 ? const Color(0xFF1976D2)
                 : theme.colorScheme.primary;
 
             return Padding(
-              padding: const EdgeInsets.only(left: 8, top: 8, bottom: 8),
+              padding: const EdgeInsets.only(
+                left: 8,
+                top: 8,
+                bottom: 8,
+              ),
+
               child: ChoiceChip(
                 label: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // آیکون برای کتاب انگلیسی
                     if (isEnglish) ...[
                       Icon(
                         Icons.language_rounded,
@@ -580,23 +723,33 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       const SizedBox(width: 4),
                     ],
-                    Text(cat),
+
+                    Text(category),
                   ],
                 ),
+
                 selected: active,
-                onSelected: (_) => _filterBooks(cat),
+
+                onSelected: (_) => _filterBooks(category),
+
                 labelStyle: GoogleFonts.vazirmatn(
-                  color: active ? Colors.white : theme.colorScheme.onSurface,
-                  fontWeight: active ? FontWeight.bold : FontWeight.normal,
+                  color: active
+                      ? Colors.white
+                      : theme.colorScheme.onSurface,
+                  fontWeight:
+                      active ? FontWeight.bold : FontWeight.normal,
                   fontSize: 13,
                 ),
+
                 selectedColor: activeColor,
                 backgroundColor: theme.colorScheme.surface,
+
                 side: BorderSide(
                   color: active
                       ? activeColor
                       : activeColor.withOpacity(0.25),
                 ),
+
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
                 ),
@@ -612,45 +765,53 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildBookList(ThemeData theme) {
     if (_filteredBooks.isEmpty) {
+      final isEnglish = _selectedCategory == 'کتاب انگلیسی';
+
       return SliverFillRemaining(
         hasScrollBody: false,
+
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.menu_book_outlined,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isEnglish
+                      ? Icons.translate_rounded
+                      : Icons.menu_book_outlined,
                   size: 80,
-                  color: theme.colorScheme.primary.withOpacity(0.3)),
-              const SizedBox(height: 16),
-              Text(
-                'کتابی یافت نشد',
-              Icon(
-                _selectedCategory == 'کتاب انگلیسی'
-                    ? Icons.translate_rounded
-                    : Icons.menu_book_outlined,
-                size: 80,
-                color: theme.colorScheme.primary.withOpacity(0.3),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                _selectedCategory == 'کتاب انگلیسی'
-                    ? 'هنوز کتاب انگلیسی اضافه نشده'
-                    : 'کتابی یافت نشد',
-                style: GoogleFonts.vazirmatn(
-                  fontSize: 16,
-                  color: theme.colorScheme.onSurface.withOpacity(0.6),
+                  color: theme.colorScheme.primary.withOpacity(0.3),
                 ),
-              ),
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                onPressed: _manualSync,
-                icon: const Icon(Icons.sync_rounded),
-                label: Text(
-                  'همگام‌سازی با سرور',
-                  style: GoogleFonts.vazirmatn(),
+
+                const SizedBox(height: 16),
+
+                Text(
+                  isEnglish
+                      ? 'هنوز کتاب انگلیسی اضافه نشده'
+                      : 'کتابی یافت نشد',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.vazirmatn(
+                    fontSize: 16,
+                    color: theme.colorScheme.onSurface.withOpacity(0.6),
+                  ),
                 ),
-              ),
-            ],
+
+                const SizedBox(height: 12),
+
+                ElevatedButton.icon(
+                  onPressed: _manualSync,
+
+                  icon: const Icon(Icons.sync_rounded),
+
+                  label: Text(
+                    'همگام‌سازی با سرور',
+                    style: GoogleFonts.vazirmatn(),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -658,14 +819,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return SliverPadding(
       padding: const EdgeInsets.all(16),
+
       sliver: SliverList.builder(
         itemCount: _filteredBooks.length,
-        itemBuilder: (context, i) {
-          final book = _filteredBooks[i];
+
+        itemBuilder: (context, index) {
+          final book = _filteredBooks[index];
+
           return _BookCard(
-            key: ValueKey('book_card_${book.id}'),
+            key: ValueKey('book_card_${book.id ?? book.serverId ?? index}'),
+
             book: book,
-            index: i,
+
+            index: index,
+
             onTap: () async {
               await Navigator.push(
                 context,
@@ -673,7 +840,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   builder: (_) => BookDetailScreen(book: book),
                 ),
               );
-              await _loadAll();
+
+              if (mounted) {
+                await _loadAll();
+              }
             },
           );
         },
@@ -682,7 +852,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ==================== Book Card ====================
+// ======================================================
+// Book Card
+// ======================================================
 
 class _BookCard extends StatelessWidget {
   final BookModel book;
@@ -696,45 +868,116 @@ class _BookCard extends StatelessWidget {
     required this.onTap,
   });
 
+  // ==================== Book Color ====================
+
   Color _color(ThemeData theme) {
-    // 👇 کتاب انگلیسی رنگ متفاوت
-    if (book.language == 'en') {
+    if (book.language.toLowerCase() == 'en') {
       return const Color(0xFF1976D2);
     }
-    switch (book.type) {
+
+    switch (book.type.toLowerCase()) {
       case 'pdf':
         return theme.colorScheme.primary;
+
       case 'audio':
         return Colors.orange;
+
       case 'video':
         return Colors.redAccent;
+
       default:
         return theme.colorScheme.primary;
     }
   }
 
+  // ==================== Book Cover ====================
+
+  Widget _buildCover(Color color) {
+    final hasLevel =
+        book.language.toLowerCase() == 'en' &&
+        book.level != null &&
+        book.level!.isNotEmpty;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        BookCover(
+          book: book,
+          width: 64,
+          height: 84,
+          radius: 14,
+          baseUrl: ApiService.fileBaseUrl,
+        ),
+
+        if (hasLevel)
+          Positioned(
+            bottom: 2,
+            left: 2,
+
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 5,
+                vertical: 2,
+              ),
+
+              decoration: BoxDecoration(
+                color: Color(book.levelColorValue),
+                borderRadius: BorderRadius.circular(6),
+
+                boxShadow: [
+                  BoxShadow(
+                    color: Color(book.levelColorValue).withOpacity(0.5),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+
+              child: Text(
+                book.levelLabelFa,
+                style: GoogleFonts.vazirmatn(
+                  fontSize: 8,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  // ==================== Build ====================
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     final color = _color(theme);
-    final isEnglish = book.language == 'en';
+
+    final isEnglish = book.language.toLowerCase() == 'en';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
+
       child: Material(
         color: Colors.transparent,
+
         child: InkWell(
           onTap: onTap,
           borderRadius: BorderRadius.circular(20),
+
           child: Container(
             padding: const EdgeInsets.all(14),
+
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
               borderRadius: BorderRadius.circular(20),
+
               border: Border.all(
                 color: color.withOpacity(0.15),
                 width: 1.5,
               ),
+
               boxShadow: [
                 BoxShadow(
                   color: color.withOpacity(0.08),
@@ -743,73 +986,21 @@ class _BookCard extends StatelessWidget {
                 ),
               ],
             ),
+
             child: Row(
               children: [
                 Hero(
-                  tag: 'book_cover_${book.id}',
-                  child: BookCover(
-                    book: book,
-                    width: 64,
-                    height: 84,
-                    radius: 14,
-                    baseUrl: ApiService.fileBaseUrl,
-                  child: Stack(
-                    children: [
-                      BookCover(
-                        book: book,
-                        width: 64,
-                        height: 84,
-                        radius: 14,
-                        baseUrl: ApiService.fileBaseUrl,
-                      ),
-                      // 👇 بج سطح برای کتاب‌های انگلیسی
-                      if (isEnglish && book.level != null)
-                        Positioned(
-                          bottom: 2,
-                          left: 2,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Color(book.levelColorValue),
-                              borderRadius: BorderRadius.circular(6),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(book.levelColorValue)
-                                      .withOpacity(0.5),
-                                  blurRadius: 4,
-                                ),
-                              ],
-                            ),
-                            child: Text(
-                              book.levelLabelFa,
-                              style: GoogleFonts.vazirmatn(
-                                fontSize: 8,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                  tag: 'book_cover_${book.id ?? book.serverId ?? book.title}',
+                  child: _buildCover(color),
                 ),
+
                 const SizedBox(width: 14),
+
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        book.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.vazirmatn(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSurface,
-                        ),
+                      // Book title
                       Row(
                         children: [
                           if (isEnglish) ...[
@@ -818,13 +1009,16 @@ class _BookCard extends StatelessWidget {
                               size: 14,
                               color: color,
                             ),
+
                             const SizedBox(width: 4),
                           ],
+
                           Expanded(
                             child: Text(
                               book.title,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
+
                               style: GoogleFonts.vazirmatn(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
@@ -834,49 +1028,73 @@ class _BookCard extends StatelessWidget {
                           ),
                         ],
                       ),
+
                       const SizedBox(height: 4),
+
+                      // Author
                       Text(
                         book.author,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+
                         style: GoogleFonts.vazirmatn(
                           fontSize: 12,
                           color:
                               theme.colorScheme.onSurface.withOpacity(0.6),
                         ),
                       ),
+
                       const SizedBox(height: 8),
+
+                      // Rating and download status
                       Row(
                         children: [
-                          Icon(Icons.star_rounded,
-                              color: theme.colorScheme.secondary, size: 16),
+                          Icon(
+                            Icons.star_rounded,
+                            color: theme.colorScheme.secondary,
+                            size: 16,
+                          ),
+
                           const SizedBox(width: 4),
+
                           Text(
-                            '${book.rating.toStringAsFixed(1)}',
+                            book.rating.toStringAsFixed(1),
+
                             style: GoogleFonts.vazirmatn(
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.onSurface,
                             ),
                           ),
+
                           const SizedBox(width: 4),
+
                           Text(
                             '(${book.ratingCount})',
+
                             style: GoogleFonts.vazirmatn(
                               fontSize: 11,
                               color: theme.colorScheme.onSurface
                                   .withOpacity(0.5),
                             ),
                           ),
+
                           const Spacer(),
+
                           if (book.isDownloaded)
-                            Icon(Icons.download_done_rounded,
-                                color: color, size: 18),
+                            Icon(
+                              Icons.download_done_rounded,
+                              color: color,
+                              size: 18,
+                            ),
                         ],
                       ),
                     ],
                   ),
                 ),
+
+                const SizedBox(width: 8),
+
                 Icon(
                   Icons.arrow_back_ios_rounded,
                   size: 16,
@@ -889,7 +1107,14 @@ class _BookCard extends StatelessWidget {
       ),
     )
         .animate()
-        .fadeIn(delay: (60 * index).ms, duration: 400.ms)
-        .slideX(begin: 0.1, end: 0, curve: Curves.easeOutCubic);
+        .fadeIn(
+          delay: (60 * index).ms,
+          duration: 400.ms,
+        )
+        .slideX(
+          begin: 0.1,
+          end: 0,
+          curve: Curves.easeOutCubic,
+        );
   }
 }
