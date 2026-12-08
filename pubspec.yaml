@@ -16,7 +16,7 @@ dependencies:
   flutter_animate: ^4.5.0
   animations: ^2.0.11
   google_fonts: ^6.2.1
-  pdfrx: ^1.0.78
+  pdfrx: ^2.13.1
   just_audio: ^0.9.40
   audio_session: ^0.1.21
   just_audio_background: ^0.0.1-beta.13

@@ -32,20 +32,13 @@ class _HomeScreenState extends State<HomeScreen> {
   Map<String, dynamic> _stats = {};
   bool _loading = true;
   String _selectedCategory = 'همه';
-
-<<<<<<< HEAD
-=======
   // 👇 اضافه شدن «کتاب انگلیسی» به لیست دسته‌بندی‌ها
->>>>>>> 0b56e64 (Add Flutter project files)
   final List<String> _categories = [
     'همه',
     'کتاب',
     'کتاب صوتی',
     'پادکست تصویری',
-<<<<<<< HEAD
-=======
     'کتاب انگلیسی',
->>>>>>> 0b56e64 (Add Flutter project files)
   ];
 
   @override
@@ -105,11 +98,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-<<<<<<< HEAD
   void _applyFilter() {
     if (_selectedCategory == 'همه') {
       _filteredBooks = List.from(_books);
-=======
   // 👇 فیلتر بر اساس دسته‌بندی جدید
   void _applyFilter() {
     if (_selectedCategory == 'همه') {
@@ -119,7 +110,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _filteredBooks = _books
           .where((b) => b.language == 'en')
           .toList();
->>>>>>> 0b56e64 (Add Flutter project files)
     } else {
       final type = _getTypeFromCategory(_selectedCategory);
       _filteredBooks = _books.where((b) => b.type == type).toList();
@@ -550,7 +540,6 @@ class _HomeScreenState extends State<HomeScreen> {
           itemBuilder: (context, i) {
             final cat = _categories[i];
             final active = _selectedCategory == cat;
-<<<<<<< HEAD
             return Padding(
               padding: const EdgeInsets.only(left: 8, top: 8, bottom: 8),
               child: ChoiceChip(
@@ -569,7 +558,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: active
                       ? theme.colorScheme.primary
                       : theme.colorScheme.primary.withOpacity(0.2),
-=======
             final isEnglish = cat == 'کتاب انگلیسی';
 
             // 👇 رنگ متفاوت برای کتاب انگلیسی
@@ -608,7 +596,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: active
                       ? activeColor
                       : activeColor.withOpacity(0.25),
->>>>>>> 0b56e64 (Add Flutter project files)
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(30),
@@ -631,14 +618,12 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-<<<<<<< HEAD
               Icon(Icons.menu_book_outlined,
                   size: 80,
                   color: theme.colorScheme.primary.withOpacity(0.3)),
               const SizedBox(height: 16),
               Text(
                 'کتابی یافت نشد',
-=======
               Icon(
                 _selectedCategory == 'کتاب انگلیسی'
                     ? Icons.translate_rounded
@@ -651,7 +636,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 _selectedCategory == 'کتاب انگلیسی'
                     ? 'هنوز کتاب انگلیسی اضافه نشده'
                     : 'کتابی یافت نشد',
->>>>>>> 0b56e64 (Add Flutter project files)
                 style: GoogleFonts.vazirmatn(
                   fontSize: 16,
                   color: theme.colorScheme.onSurface.withOpacity(0.6),
@@ -713,13 +697,10 @@ class _BookCard extends StatelessWidget {
   });
 
   Color _color(ThemeData theme) {
-<<<<<<< HEAD
-=======
     // 👇 کتاب انگلیسی رنگ متفاوت
     if (book.language == 'en') {
       return const Color(0xFF1976D2);
     }
->>>>>>> 0b56e64 (Add Flutter project files)
     switch (book.type) {
       case 'pdf':
         return theme.colorScheme.primary;
@@ -736,10 +717,7 @@ class _BookCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = _color(theme);
-<<<<<<< HEAD
-=======
     final isEnglish = book.language == 'en';
->>>>>>> 0b56e64 (Add Flutter project files)
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
@@ -769,14 +747,12 @@ class _BookCard extends StatelessWidget {
               children: [
                 Hero(
                   tag: 'book_cover_${book.id}',
-<<<<<<< HEAD
                   child: BookCover(
                     book: book,
                     width: 64,
                     height: 84,
                     radius: 14,
                     baseUrl: ApiService.fileBaseUrl,
-=======
                   child: Stack(
                     children: [
                       BookCover(
@@ -818,7 +794,6 @@ class _BookCard extends StatelessWidget {
                           ),
                         ),
                     ],
->>>>>>> 0b56e64 (Add Flutter project files)
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -826,7 +801,6 @@ class _BookCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-<<<<<<< HEAD
                       Text(
                         book.title,
                         maxLines: 2,
@@ -836,7 +810,6 @@ class _BookCard extends StatelessWidget {
                           fontWeight: FontWeight.bold,
                           color: theme.colorScheme.onSurface,
                         ),
-=======
                       Row(
                         children: [
                           if (isEnglish) ...[
@@ -860,7 +833,6 @@ class _BookCard extends StatelessWidget {
                             ),
                           ),
                         ],
->>>>>>> 0b56e64 (Add Flutter project files)
                       ),
                       const SizedBox(height: 4),
                       Text(
