@@ -18,7 +18,7 @@ void main() async {
     try {
       await JustAudioBackground.init(
         androidNotificationChannelId:
-            'com.example.shahid_suleimani_library.channel.audio',
+            'com.example.shahid_beheshti_library.channel.audio',
         androidNotificationChannelName: 'کتابخانه شهید بهشتی',
         androidNotificationOngoing: true,
       );

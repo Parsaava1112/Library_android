@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
-        android:label="shahid_suleimani_library"
+        android:label="کتابخانه شهید بهشتی"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
