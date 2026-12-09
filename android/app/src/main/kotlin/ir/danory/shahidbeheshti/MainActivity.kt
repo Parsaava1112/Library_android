@@ -1,4 +1,4 @@
-package com.example.shahid_beheshti_library
+package ir.danory.shahidbeheshti
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -1,8 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../data/models/user_model.dart';
 import '../../data/models/book_model.dart';
 
-/// Provider کاربر جاری
+/// کاربر جاری
 final userProfileProvider =
     StateNotifierProvider<UserProfileNotifier, UserModel?>((ref) {
   return UserProfileNotifier();
@@ -11,33 +12,54 @@ final userProfileProvider =
 class UserProfileNotifier extends StateNotifier<UserModel?> {
   UserProfileNotifier() : super(null);
 
-  final List<int> _favorites = [];
-
-  List<int> get favorites => _favorites;
-
   void setUser(UserModel user) {
     state = user;
   }
 
-  void toggleFavorite(int bookId) {
-    if (_favorites.contains(bookId)) {
-      _favorites.remove(bookId);
-    } else {
-      _favorites.add(bookId);
-    }
-    state = state; // trigger rebuild
+  void clearUser() {
+    state = null;
   }
-
-  bool isFavorite(int bookId) => _favorites.contains(bookId);
 }
 
-/// Provider لیست کتاب‌ها
-final booksProvider = FutureProvider<List<BookModel>>((ref) async {
-  return [];
+/// وضعیت علاقه‌مندی‌ها مستقل از پروفایل کاربر نگهداری می‌شود
+final favoritesProvider =
+    StateNotifierProvider<FavoritesNotifier, List<int>>((ref) {
+  return FavoritesNotifier();
 });
 
-/// Provider کتاب‌های مورد علاقه
-final favoritesProvider = Provider<List<int>>((ref) {
-  final notifier = ref.watch(userProfileProvider.notifier);
-  return notifier.favorites;
+class FavoritesNotifier extends StateNotifier<List<int>> {
+  FavoritesNotifier() : super(const []);
+
+  void toggleFavorite(int bookId) {
+    if (state.contains(bookId)) {
+      state = List<int>.unmodifiable(
+        state.where((id) => id != bookId),
+      );
+    } else {
+      state = List<int>.unmodifiable([...state, bookId]);
+    }
+  }
+
+  void addFavorite(int bookId) {
+    if (!state.contains(bookId)) {
+      state = List<int>.unmodifiable([...state, bookId]);
+    }
+  }
+
+  void removeFavorite(int bookId) {
+    state = List<int>.unmodifiable(
+      state.where((id) => id != bookId),
+    );
+  }
+
+  bool isFavorite(int bookId) => state.contains(bookId);
+
+  void clear() {
+    state = const [];
+  }
+}
+
+/// فهرست کتاب‌ها
+final booksProvider = FutureProvider<List<BookModel>>((ref) async {
+  return const <BookModel>[];
 });

@@ -101,8 +101,8 @@ class _SplashScreenState extends State<SplashScreen>
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                scheme.background.withOpacity(0.4),
-                scheme.background,
+                scheme.surface.withOpacity(0.4),
+                scheme.surface,
               ],
             ),
           ),
@@ -310,7 +310,7 @@ class _SplashScreenState extends State<SplashScreen>
                   textAlign: TextAlign.center,
                   style: GoogleFonts.vazirmatn(
                     fontSize: 12,
-                    color: scheme.onBackground.withOpacity(0.75),
+                    color: scheme.onSurface.withOpacity(0.75),
                     height: 1.6,
                     fontWeight: FontWeight.w500,
                   ),
@@ -333,7 +333,7 @@ class _SplashScreenState extends State<SplashScreen>
                     'راهِ دانایی، راهِ آینده',
                     style: GoogleFonts.vazirmatn(
                       fontSize: 13,
-                      color: scheme.onBackground.withOpacity(0.55),
+                      color: scheme.onSurface.withOpacity(0.55),
                       fontStyle: FontStyle.italic,
                     ),
                   ),
@@ -363,7 +363,7 @@ class _SplashScreenState extends State<SplashScreen>
                   painter: _ProgressPainter(
                     value: _progressCtrl.value,
                     color: scheme.primary,
-                    bg: scheme.onBackground.withOpacity(0.1),
+                    bg: scheme.onSurface.withOpacity(0.1),
                   ),
                 );
               },
@@ -374,7 +374,7 @@ class _SplashScreenState extends State<SplashScreen>
             'در حال آماده‌سازی کتابخانه...',
             style: GoogleFonts.vazirmatn(
               fontSize: 12,
-              color: scheme.onBackground.withOpacity(0.5),
+              color: scheme.onSurface.withOpacity(0.5),
               letterSpacing: 0.5,
             ),
           ),

@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_offline_sync_manager/flutter_offline_sync_manager.dart';
-import '../core/database/db_helper.dart';
+
+import '../../core/database/db_helper.dart';
 
 class OfflineSyncService {
   static final OfflineSyncService _instance = OfflineSyncService._();

@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/models/book_model.dart';
 import '../database/db_helper.dart';
+import '../../services/api_service.dart';
 
 class DownloadService {
   static final DownloadService _i = DownloadService._();
@@ -21,14 +22,30 @@ class DownloadService {
   bool isDownloading(int bookId) => _downloading[bookId] == true;
 
   /// ساخت URL کامل و صحیح
-  String _buildFullUrl(String fileUrl) {
-    if (fileUrl.startsWith('http://') || fileUrl.startsWith('https://')) {
-      return fileUrl;
+  String _buildFullUrl(String fileUrl, {String? baseUrl}) {
+    final trimmedUrl = fileUrl.trim();
+    if (trimmedUrl.isEmpty) {
+      throw ArgumentError('آدرس فایل کتاب خالی است');
     }
-    final cleanPath = fileUrl.startsWith('/') ? fileUrl : '/$fileUrl';
-    final cleanBase = _serverBase.endsWith('/')
-        ? _serverBase.substring(0, _serverBase.length - 1)
-        : _serverBase;
+
+    final parsed = Uri.tryParse(trimmedUrl);
+    if (parsed != null && parsed.hasScheme) {
+      if ((parsed.scheme == 'http' || parsed.scheme == 'https') &&
+          parsed.host.isNotEmpty) {
+        return trimmedUrl;
+      }
+      throw ArgumentError('طرح آدرس فایل پشتیبانی نمی‌شود');
+    }
+
+    final configuredBase = (baseUrl?.trim().isNotEmpty == true)
+        ? baseUrl!.trim()
+        : ApiService.fileBaseUrl;
+    final cleanBase = configuredBase.endsWith('/')
+        ? configuredBase.substring(0, configuredBase.length - 1)
+        : configuredBase;
+    final cleanPath = trimmedUrl.startsWith('/')
+        ? trimmedUrl
+        : '/$trimmedUrl';
     return '$cleanBase$cleanPath';
   }
 
@@ -55,7 +72,7 @@ class DownloadService {
 
     try {
       // ========== ۱. ساخت URL ==========
-      final fullUrl = _buildFullUrl(book.fileUrl);
+      final fullUrl = _buildFullUrl(book.fileUrl, baseUrl: baseUrl);
       debugPrint('════════════════════════════════════════');
       debugPrint('🌐 Book: ${book.title}');
       debugPrint('🌐 Full URL: $fullUrl');
@@ -132,7 +149,7 @@ class DownloadService {
 
       debugPrint('📡 Response status: ${response.statusCode}');
 
-      if (response.statusCode != 200) {
+      if (response.statusCode == null || response.statusCode! < 200 || response.statusCode! >= 300) {
         throw Exception('خطای سرور: ${response.statusCode}');
       }
 

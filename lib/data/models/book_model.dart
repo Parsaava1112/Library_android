@@ -1,4 +1,29 @@
 class BookModel {
+  static int? _toInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
+  }
+
+  static double _toDouble(dynamic value) {
+    if (value is num) return value.toDouble();
+    return double.tryParse(value?.toString() ?? '') ?? 0.0;
+  }
+
+  static bool _toBool(dynamic value) {
+    if (value is bool) return value;
+    if (value is num) return value != 0;
+    final normalized = value?.toString().trim().toLowerCase();
+    return normalized == '1' ||
+        normalized == 'true' ||
+        normalized == 'yes' ||
+        normalized == 'on';
+  }
+
+  static String _toStringValue(dynamic value, [String fallback = '']) {
+    return value == null ? fallback : value.toString();
+  }
+
   final int? id; // شناسه محلی SQLite
   final int? serverId; // شناسه مرجع در سرور
   final String title;
@@ -107,28 +132,37 @@ class BookModel {
   }
 
   factory BookModel.fromMap(Map<String, dynamic> map) {
+    final rawId = map['local_id'] ?? map['id'];
+    final rawServerId = map.containsKey('server_id')
+        ? map['server_id']
+        : (map['local_id'] == null ? map['id'] : null);
+
+    final rawDownloadedAt = map['downloaded_at'];
+    DateTime? downloadedAt;
+    if (rawDownloadedAt is DateTime) {
+      downloadedAt = rawDownloadedAt;
+    } else if (rawDownloadedAt != null) {
+      downloadedAt = DateTime.tryParse(rawDownloadedAt.toString());
+    }
+
     return BookModel(
-      id: map['local_id'] ?? map['id'],
-      serverId: map.containsKey('server_id')
-          ? map['server_id']
-          : (map['local_id'] == null ? map['id'] : null),
-      title: map['title'] ?? '',
-      author: map['author'] ?? '',
-      description: map['description'] ?? '',
-      coverUrl: map['cover_url'] ?? '',
-      fileUrl: map['file_url'] ?? '',
-      filePath: map['file_path'] ?? '',
-      fileSize: (map['file_size'] as num?)?.toInt() ?? 0,
-      type: map['type'] ?? 'pdf',
-      category: map['category'] ?? '',
-      language: map['language'] ?? 'fa', // 👈 جدید
-      level: map['level'] as String?, // 👈 جدید
-      rating: (map['rating'] as num?)?.toDouble() ?? 0.0,
-      ratingCount: (map['rating_count'] as num?)?.toInt() ?? 0,
-      isDownloaded: map['is_downloaded'] == 1,
-      downloadedAt: map['downloaded_at'] != null
-          ? DateTime.tryParse(map['downloaded_at'])
-          : null,
+      id: _toInt(rawId),
+      serverId: _toInt(rawServerId),
+      title: _toStringValue(map['title']),
+      author: _toStringValue(map['author']),
+      description: _toStringValue(map['description']),
+      coverUrl: _toStringValue(map['cover_url']),
+      fileUrl: _toStringValue(map['file_url']),
+      filePath: _toStringValue(map['file_path']),
+      fileSize: _toInt(map['file_size']) ?? 0,
+      type: _toStringValue(map['type'], 'pdf'),
+      category: _toStringValue(map['category']),
+      language: _toStringValue(map['language'], 'fa'),
+      level: map['level']?.toString(),
+      rating: _toDouble(map['rating']),
+      ratingCount: _toInt(map['rating_count']) ?? 0,
+      isDownloaded: _toBool(map['is_downloaded']),
+      downloadedAt: downloadedAt,
     );
   }
 

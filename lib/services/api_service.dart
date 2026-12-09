@@ -92,6 +92,35 @@ class ApiService {
     return null;
   }
 
+  /// بازیابی توکن و کاربر ذخیره‌شده هنگام شروع برنامه
+  static Future<void> initializeSession() async {
+    await loadAuthToken();
+    await getCurrentUser();
+  }
+
+  static Map<String, dynamic> _responseMap(dynamic value) {
+    if (value is Map<String, dynamic>) return value;
+    if (value is Map) {
+      return value.map((key, item) => MapEntry(key.toString(), item));
+    }
+    throw const FormatException('پاسخ سرور در قالب مورد انتظار نیست');
+  }
+
+  static String? _tokenFromResponse(Map<String, dynamic> data) {
+    final candidates = [
+      data['token'],
+      data['access_token'],
+      data['auth_token'],
+      if (data['data'] is Map) (data['data'] as Map)['token'],
+      if (data['data'] is Map) (data['data'] as Map)['access_token'],
+    ];
+    for (final candidate in candidates) {
+      final token = candidate?.toString().trim();
+      if (token != null && token.isNotEmpty) return token;
+    }
+    return null;
+  }
+
   // ==================== هدرها ====================
 
   static Map<String, String> get _headers {
@@ -228,9 +257,17 @@ class ApiService {
         'username': username,
         'password': password,
       });
-      final data = _handleResponse(response);
-      final user = UserModel.fromMap(data['user']);
+      final data = _responseMap(_handleResponse(response));
+      final userData = data['user'];
+      if (userData is! Map) {
+        throw const FormatException('اطلاعات کاربر در پاسخ ورود وجود ندارد');
+      }
+      final user = UserModel.fromMap(
+        userData.map((key, value) => MapEntry(key.toString(), value)),
+      );
+      final token = _tokenFromResponse(data);
       await clearAuthToken();
+      if (token != null) await setAuthToken(token);
       await setCurrentUser(user);
       await DBHelper.insertUser(user);
       return {
@@ -263,9 +300,17 @@ class ApiService {
         'name': name,
         'password': password,
       });
-      final data = _handleResponse(response);
-      final user = UserModel.fromMap(data['user']);
+      final data = _responseMap(_handleResponse(response));
+      final userData = data['user'];
+      if (userData is! Map) {
+        throw const FormatException('اطلاعات کاربر در پاسخ ورود وجود ندارد');
+      }
+      final user = UserModel.fromMap(
+        userData.map((key, value) => MapEntry(key.toString(), value)),
+      );
+      final token = _tokenFromResponse(data);
       await clearAuthToken();
+      if (token != null) await setAuthToken(token);
       await setCurrentUser(user);
       await DBHelper.insertUser(user);
       return {
