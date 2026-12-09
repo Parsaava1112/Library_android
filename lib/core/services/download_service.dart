@@ -12,9 +12,6 @@ class DownloadService {
   factory DownloadService() => _i;
   DownloadService._();
 
-  /// آدرس پایه‌ی سرور شما (بدون /api انتهایی)
-  static const String _serverBase = 'https://api.fanoosy.ir';
-
   final Map<int, double> _progress = {};
   final Map<int, bool> _downloading = {};
 

@@ -1,65 +1,71 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 
-import '../../data/models/user_model.dart';
 import '../../data/models/book_model.dart';
+import '../../data/models/user_model.dart';
 
-/// کاربر جاری
-final userProfileProvider =
-    StateNotifierProvider<UserProfileNotifier, UserModel?>((ref) {
-  return UserProfileNotifier();
-});
+/// وضعیت کاربر در لایه رابط کاربری.
+/// این پروژه از package:provider استفاده می‌کند، نه Riverpod.
+class UserProfileNotifier extends ChangeNotifier {
+  UserModel? _user;
 
-class UserProfileNotifier extends StateNotifier<UserModel?> {
-  UserProfileNotifier() : super(null);
+  UserModel? get user => _user;
 
   void setUser(UserModel user) {
-    state = user;
+    _user = user;
+    notifyListeners();
   }
 
   void clearUser() {
-    state = null;
+    if (_user == null) return;
+    _user = null;
+    notifyListeners();
   }
 }
 
-/// وضعیت علاقه‌مندی‌ها مستقل از پروفایل کاربر نگهداری می‌شود
-final favoritesProvider =
-    StateNotifierProvider<FavoritesNotifier, List<int>>((ref) {
-  return FavoritesNotifier();
-});
+/// مدیریت علاقه‌مندی‌ها در حافظه برنامه.
+class FavoritesNotifier extends ChangeNotifier {
+  final Set<int> _favoriteIds = <int>{};
 
-class FavoritesNotifier extends StateNotifier<List<int>> {
-  FavoritesNotifier() : super(const []);
+  List<int> get favoriteIds => List<int>.unmodifiable(_favoriteIds);
+
+  bool isFavorite(int bookId) => _favoriteIds.contains(bookId);
 
   void toggleFavorite(int bookId) {
-    if (state.contains(bookId)) {
-      state = List<int>.unmodifiable(
-        state.where((id) => id != bookId),
-      );
-    } else {
-      state = List<int>.unmodifiable([...state, bookId]);
+    if (!_favoriteIds.add(bookId)) {
+      _favoriteIds.remove(bookId);
     }
+    notifyListeners();
   }
 
   void addFavorite(int bookId) {
-    if (!state.contains(bookId)) {
-      state = List<int>.unmodifiable([...state, bookId]);
-    }
+    if (_favoriteIds.add(bookId)) notifyListeners();
   }
 
   void removeFavorite(int bookId) {
-    state = List<int>.unmodifiable(
-      state.where((id) => id != bookId),
-    );
+    if (_favoriteIds.remove(bookId)) notifyListeners();
   }
 
-  bool isFavorite(int bookId) => state.contains(bookId);
-
   void clear() {
-    state = const [];
+    if (_favoriteIds.isEmpty) return;
+    _favoriteIds.clear();
+    notifyListeners();
   }
 }
 
-/// فهرست کتاب‌ها
-final booksProvider = FutureProvider<List<BookModel>>((ref) async {
-  return const <BookModel>[];
-});
+/// نگهدارنده ساده فهرست کتاب‌ها؛ داده اصلی از DBHelper و ApiService می‌آید.
+class BooksNotifier extends ChangeNotifier {
+  List<BookModel> _books = const <BookModel>[];
+
+  List<BookModel> get books => List<BookModel>.unmodifiable(_books);
+
+  void setBooks(List<BookModel> books) {
+    _books = List<BookModel>.unmodifiable(books);
+    notifyListeners();
+  }
+
+  void clear() {
+    if (_books.isEmpty) return;
+    _books = const <BookModel>[];
+    notifyListeners();
+  }
+}
