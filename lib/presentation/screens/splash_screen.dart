@@ -1,8 +1,13 @@
+
 import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+
 import '../../core/widgets/animated_background.dart';
+import '../../services/api_service.dart';
 import 'login_screen.dart';
+import 'main_shell.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -13,11 +18,11 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with TickerProviderStateMixin {
-  late AnimationController _logoCtrl;
-  late AnimationController _ringCtrl;
-  late AnimationController _textCtrl;
-  late AnimationController _progressCtrl;
-  late AnimationController _glowCtrl;
+  late final AnimationController _logoCtrl;
+  late final AnimationController _ringCtrl;
+  late final AnimationController _textCtrl;
+  late final AnimationController _progressCtrl;
+  late final AnimationController _glowCtrl;
 
   @override
   void initState() {
@@ -53,23 +58,47 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _run() async {
     await Future.delayed(const Duration(milliseconds: 200));
+    if (!mounted) return;
     _logoCtrl.forward();
+
     await Future.delayed(const Duration(milliseconds: 500));
+    if (!mounted) return;
     _textCtrl.forward();
+
     await Future.delayed(const Duration(milliseconds: 300));
+    if (!mounted) return;
     _progressCtrl.forward();
+
     await Future.delayed(const Duration(milliseconds: 2200));
+    if (!mounted) return;
+
+    // بررسی نشست قبلی کاربر
+    Widget destination = const LoginScreen();
+
+    try {
+      final currentUser = await ApiService.getCurrentUser();
+
+      if (currentUser != null) {
+        destination = const MainShell();
+      }
+    } catch (error) {
+      debugPrint('Session check failed on splash screen: $error');
+    }
+
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 700),
-        pageBuilder: (_, a, __) => const LoginScreen(),
-        transitionsBuilder: (_, a, __, child) {
+        pageBuilder: (_, __, ___) => destination,
+        transitionsBuilder: (_, animation, __, child) {
           return FadeTransition(
-            opacity: a,
+            opacity: animation,
             child: ScaleTransition(
-              scale: Tween(begin: 1.05, end: 1.0).animate(a),
+              scale: Tween<double>(
+                begin: 1.05,
+                end: 1.0,
+              ).animate(animation),
               child: child,
             ),
           );
@@ -91,6 +120,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: AnimatedBackground(
         intensity: 1.5,
@@ -124,7 +154,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
-  // ==================== لوگوی متحرک با تصویر اصلی ====================
+  // ==================== لوگوی متحرک ====================
 
   Widget _buildAnimatedLogo(ColorScheme scheme) {
     return SizedBox(
@@ -133,7 +163,6 @@ class _SplashScreenState extends State<SplashScreen>
       child: Stack(
         alignment: Alignment.center,
         children: [
-          // حلقه‌های چرخان پشت لوگو
           AnimatedBuilder(
             animation: _ringCtrl,
             builder: (_, __) {
@@ -147,16 +176,22 @@ class _SplashScreenState extends State<SplashScreen>
             },
           ),
 
-          // ذرات چرخان دور لوگو
           ...List.generate(8, (i) {
             return AnimatedBuilder(
               animation: _ringCtrl,
               builder: (_, __) {
                 final angle =
-                    (_ringCtrl.value * math.pi * 2) + (i * math.pi * 2 / 8);
-                final r = 105 + math.sin(_ringCtrl.value * math.pi * 4 + i) * 8;
+                    (_ringCtrl.value * math.pi * 2) +
+                    (i * math.pi * 2 / 8);
+
+                final radius =
+                    105 + math.sin(_ringCtrl.value * math.pi * 4 + i) * 8;
+
                 return Transform.translate(
-                  offset: Offset(math.cos(angle) * r, math.sin(angle) * r),
+                  offset: Offset(
+                    math.cos(angle) * radius,
+                    math.sin(angle) * radius,
+                  ),
                   child: Container(
                     width: 8,
                     height: 8,
@@ -176,7 +211,6 @@ class _SplashScreenState extends State<SplashScreen>
             );
           }),
 
-          // هاله نورانی پشت لوگو
           AnimatedBuilder(
             animation: _glowCtrl,
             builder: (_, __) {
@@ -187,8 +221,9 @@ class _SplashScreenState extends State<SplashScreen>
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: scheme.primary
-                          .withOpacity(0.3 + _glowCtrl.value * 0.3),
+                      color: scheme.primary.withOpacity(
+                        0.3 + _glowCtrl.value * 0.3,
+                      ),
                       blurRadius: 40 + _glowCtrl.value * 20,
                       spreadRadius: 4 + _glowCtrl.value * 6,
                     ),
@@ -198,7 +233,6 @@ class _SplashScreenState extends State<SplashScreen>
             },
           ),
 
-          // 🌟 لوگوی اصلی اپلیکیشن
           ScaleTransition(
             scale: CurvedAnimation(
               parent: _logoCtrl,
@@ -236,11 +270,13 @@ class _SplashScreenState extends State<SplashScreen>
                   child: Image.asset(
                     'assets/images/logo.png',
                     fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => Icon(
-                      Icons.school_rounded,
-                      size: 70,
-                      color: scheme.primary,
-                    ),
+                    errorBuilder: (_, __, ___) {
+                      return Icon(
+                        Icons.school_rounded,
+                        size: 70,
+                        color: scheme.primary,
+                      );
+                    },
                   ),
                 ),
               ),
@@ -255,28 +291,34 @@ class _SplashScreenState extends State<SplashScreen>
 
   Widget _buildText(ColorScheme scheme) {
     return FadeTransition(
-      opacity: CurvedAnimation(parent: _textCtrl, curve: Curves.easeOut),
+      opacity: CurvedAnimation(
+        parent: _textCtrl,
+        curve: Curves.easeOut,
+      ),
       child: SlideTransition(
         position: Tween<Offset>(
           begin: const Offset(0, 0.3),
           end: Offset.zero,
-        ).animate(CurvedAnimation(
-          parent: _textCtrl,
-          curve: Curves.easeOutCubic,
-        )),
+        ).animate(
+          CurvedAnimation(
+            parent: _textCtrl,
+            curve: Curves.easeOutCubic,
+          ),
+        ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
-              // نام اصلی کتابخانه
               ShaderMask(
-                shaderCallback: (r) => LinearGradient(
-                  colors: [
-                    scheme.primary,
-                    scheme.secondary,
-                    scheme.primary,
-                  ],
-                ).createShader(r),
+                shaderCallback: (rect) {
+                  return LinearGradient(
+                    colors: [
+                      scheme.primary,
+                      scheme.secondary,
+                      scheme.primary,
+                    ],
+                  ).createShader(rect);
+                },
                 child: Text(
                   'کتابخانه شهید بهشتی',
                   style: GoogleFonts.vazirmatn(
@@ -292,7 +334,6 @@ class _SplashScreenState extends State<SplashScreen>
 
               const SizedBox(height: 12),
 
-              // نام کامل مدرسه
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -306,7 +347,8 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
                 child: Text(
-                  'مدرسه استعداد های درخشان شهید بهشتی\nناحیه ۲ شهرری - متوسطه اول',
+                  'مدرسه استعداد های درخشان شهید بهشتی\n'
+                  'ناحیه ۲ شهرری - متوسطه اول',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.vazirmatn(
                     fontSize: 12,
@@ -319,7 +361,6 @@ class _SplashScreenState extends State<SplashScreen>
 
               const SizedBox(height: 14),
 
-              // شعار
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -369,7 +410,9 @@ class _SplashScreenState extends State<SplashScreen>
               },
             ),
           ),
+
           const SizedBox(height: 16),
+
           Text(
             'در حال آماده‌سازی کتابخانه...',
             style: GoogleFonts.vazirmatn(
@@ -390,25 +433,33 @@ class _RingsPainter extends CustomPainter {
   final double t;
   final Color color;
 
-  _RingsPainter({required this.t, required this.color});
+  _RingsPainter({
+    required this.t,
+    required this.color,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
+
     for (int i = 0; i < 3; i++) {
       final progress = (t + i / 3) % 1.0;
       final radius = 45 + progress * 75;
       final opacity = (1 - progress) * 0.6;
+
       final paint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2
         ..color = color.withOpacity(opacity);
+
       canvas.drawCircle(center, radius, paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _RingsPainter old) => old.t != t;
+  bool shouldRepaint(covariant _RingsPainter old) {
+    return old.t != t || old.color != color;
+  }
 }
 
 class _ProgressPainter extends CustomPainter {
@@ -424,24 +475,40 @@ class _ProgressPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(
+    final background = RRect.fromRectAndRadius(
       Rect.fromLTWH(0, 0, size.width, size.height),
       Radius.circular(size.height / 2),
     );
-    canvas.drawRRect(r, Paint()..color = bg);
+
+    canvas.drawRRect(
+      background,
+      Paint()..color = bg,
+    );
+
     final fill = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width * value, size.height),
+      Rect.fromLTWH(
+        0,
+        0,
+        size.width * value.clamp(0.0, 1.0),
+        size.height,
+      ),
       Radius.circular(size.height / 2),
     );
+
     canvas.drawRRect(
       fill,
       Paint()
         ..shader = LinearGradient(
-          colors: [color, color.withOpacity(0.6)],
+          colors: [
+            color,
+            color.withOpacity(0.6),
+          ],
         ).createShader(fill.outerRect),
     );
   }
 
   @override
-  bool shouldRepaint(covariant _ProgressPainter old) => old.value != value;
+  bool shouldRepaint(covariant _ProgressPainter old) {
+    return old.value != value || old.color != color || old.bg != bg;
+  }
 }
