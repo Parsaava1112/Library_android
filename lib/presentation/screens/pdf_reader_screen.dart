@@ -1,10 +1,12 @@
 import 'dart:io';
 import 'dart:async';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:pdfrx/pdfrx.dart';
 import '../../data/models/book_model.dart';
 import '../../core/database/db_helper.dart';
+import '../../core/services/achievement_service.dart';
 import '../../services/api_service.dart';
 
 class PdfReaderScreen extends StatefulWidget {
@@ -15,13 +17,18 @@ class PdfReaderScreen extends StatefulWidget {
   State<PdfReaderScreen> createState() => _PdfReaderScreenState();
 }
 
-class _PdfReaderScreenState extends State<PdfReaderScreen> {
+class _PdfReaderScreenState extends State<PdfReaderScreen> with WidgetsBindingObserver {
   final _pdfCtrl = PdfViewerController();
   int _currentPage = 1;
   int _totalPages = 0;
   bool _isLoading = true;
   bool _uiVisible = true;
   Timer? _readingTimer;
+  final Stopwatch _activeStopwatch = Stopwatch();
+  bool _viewerReady = false;
+  bool _flushingReadingTime = false;
+  bool _isDisposing = false;
+  int _pendingReadingSeconds = 0;
 
   // رنگ‌های کاغذی
   static const _paperColor = Color(0xFFF5EBDC);
@@ -31,6 +38,7 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadProgress();
   }
 
@@ -59,24 +67,86 @@ class _PdfReaderScreenState extends State<PdfReaderScreen> {
       totalPages: _totalPages,
       isCompleted: isCompleted,
     );
+    AchievementService.notifyStatsChanged();
+    final serverBookId = widget.book.serverId ?? widget.book.id;
+    if (serverBookId != null) {
+      unawaited(ApiService.saveReadingProgress(
+        userId: user.id!,
+        bookId: serverBookId,
+        currentPage: _currentPage,
+        totalPages: _totalPages,
+      ));
+    }
   }
 
   void _startReadingTimer() {
-    _readingTimer ??= Timer.periodic(const Duration(minutes: 1), (_) async {
-      final user = await ApiService.getCurrentUser();
-      if (user?.id == null || widget.book.id == null) return;
-      await DBHelper.recordActivity(
-        userId: user!.id!,
-        bookId: widget.book.id,
-        action: 'read',
-        minutes: 1,
-      );
+    if (_viewerReady) return;
+    _viewerReady = true;
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _activeStopwatch.start();
+    }
+    _readingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      unawaited(_flushReadingTime());
     });
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_viewerReady) return;
+    if (state == AppLifecycleState.resumed) {
+      if (!_activeStopwatch.isRunning) _activeStopwatch.start();
+    } else {
+      _activeStopwatch.stop();
+      unawaited(_flushReadingTime());
+    }
+  }
+
+  Future<void> _flushReadingTime() async {
+    if (!_viewerReady) return;
+
+    final elapsedSeconds = _activeStopwatch.elapsed.inSeconds;
+    if (elapsedSeconds > 0) {
+      _pendingReadingSeconds += elapsedSeconds;
+      _activeStopwatch.reset();
+      if (!_isDisposing &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _activeStopwatch.start();
+      }
+    }
+
+    if (_flushingReadingTime || _pendingReadingSeconds <= 0) return;
+    _flushingReadingTime = true;
+    try {
+      final user = await ApiService.getCurrentUser();
+      final localId = widget.book.id;
+      final serverId = widget.book.serverId ?? widget.book.id;
+      if (user?.id == null || localId == null || serverId == null) return;
+
+      while (_pendingReadingSeconds > 0) {
+        final batchSeconds = _pendingReadingSeconds.clamp(1, 900).toInt();
+        _pendingReadingSeconds -= batchSeconds;
+        await ApiService.recordActivity(
+          userId: user!.id!,
+          bookId: serverId,
+          localBookId: localId,
+          action: 'read',
+          seconds: batchSeconds,
+        );
+      }
+    } catch (e) {
+      debugPrint('Reading time flush failed: $e');
+    } finally {
+      _flushingReadingTime = false;
+    }
+  }
+
+  @override
   void dispose() {
+    _isDisposing = true;
+    WidgetsBinding.instance.removeObserver(this);
     _readingTimer?.cancel();
+    _activeStopwatch.stop();
+    unawaited(_flushReadingTime());
     unawaited(_saveProgress());
     super.dispose();
   }

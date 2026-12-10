@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:flutter/foundation.dart';
@@ -8,7 +9,7 @@ import '../../data/models/rating_model.dart';
 class DBHelper {
   static Database? _database;
   static const String _dbName = 'shahid_library.db';
-  static const int _dbVersion = 5;
+  static const int _dbVersion = 7;
 
   // ==================== راه‌اندازی ====================
 
@@ -60,6 +61,7 @@ class DBHelper {
         cover_url TEXT,
         file_url TEXT,
         file_path TEXT,
+        summary_pdf_url TEXT,
         file_size INTEGER DEFAULT 0,
         type TEXT NOT NULL,
         category TEXT,
@@ -91,6 +93,7 @@ class DBHelper {
         book_id INTEGER,
         action TEXT NOT NULL,
         minutes_read INTEGER DEFAULT 0,
+        reading_seconds INTEGER NOT NULL DEFAULT 0,
         current_streak INTEGER DEFAULT 1,
         last_activity TEXT NOT NULL
       )
@@ -143,6 +146,7 @@ class DBHelper {
     await db.execute('CREATE INDEX idx_books_type ON books (type)');
     await db.execute('CREATE INDEX idx_books_language ON books (language)');
     await db.execute('CREATE INDEX idx_ratings_book ON ratings (book_id)');
+    await db.execute('CREATE UNIQUE INDEX idx_rating_user_book_unique ON ratings(book_id, user_name)');
     await db.execute(
         'CREATE INDEX idx_activities_user ON user_activities (user_id)');
   }
@@ -248,6 +252,32 @@ class DBHelper {
         FROM users_legacy
       ''');
       await db.execute('DROP TABLE users_legacy');
+    }
+
+    if (oldVersion < 6) {
+      try {
+        await db.execute('ALTER TABLE books ADD COLUMN summary_pdf_url TEXT');
+      } catch (_) {}
+      try {
+        await db.execute('ALTER TABLE user_activities ADD COLUMN reading_seconds INTEGER NOT NULL DEFAULT 0');
+      } catch (_) {}
+      // Convert historical minute-only records without discarding history.
+      try {
+        await db.execute('UPDATE user_activities SET reading_seconds = COALESCE(minutes_read, 0) * 60 WHERE reading_seconds = 0');
+      } catch (_) {}
+    }
+
+    if (oldVersion < 7) {
+      // Keep the latest rating per user/book; the backend follows the same rule.
+      await db.execute('''
+        DELETE FROM ratings
+        WHERE id NOT IN (
+          SELECT MAX(id) FROM ratings GROUP BY book_id, user_name
+        )
+      ''');
+      await db.execute(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_rating_user_book_unique ON ratings(book_id, user_name)'
+      );
     }
   }
 
@@ -467,7 +497,24 @@ class DBHelper {
 
   static Future<int> insertRating(RatingModel rating) async {
     final db = await database;
-    return await db.insert('ratings', rating.toMap());
+    final existing = await db.query(
+      'ratings',
+      where: 'book_id = ? AND user_name = ?',
+      whereArgs: [rating.bookId, rating.userName],
+      orderBy: 'created_at DESC',
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final id = (existing.first['id'] as num).toInt();
+      await db.update(
+        'ratings',
+        rating.toMap()..remove('id'),
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+      return id;
+    }
+    return db.insert('ratings', rating.toMap());
   }
 
   static Future<List<RatingModel>> getRatingsForBook(int bookId) async {
@@ -507,112 +554,162 @@ class DBHelper {
     int? bookId,
     required String action,
     int minutes = 0,
+    int seconds = 0,
   }) async {
     final db = await database;
-    final today = DateTime.now();
-    final todayStr = today.toIso8601String().substring(0, 10);
+    final now = DateTime.now();
+    final todayStr = now.toIso8601String().substring(0, 10);
+    final addedSeconds = seconds > 0 ? seconds : minutes * 60;
+    if (addedSeconds <= 0) return 0;
 
+    final bookClause = bookId == null ? 'book_id IS NULL' : 'book_id = ?';
+    final args = bookId == null
+        ? <Object?>[userId, todayStr]
+        : <Object?>[userId, bookId, todayStr];
     final existing = await db.query(
       'user_activities',
-      where: 'user_id = ? AND DATE(last_activity) = ?',
-      whereArgs: [userId, todayStr],
+      where: 'user_id = ? AND $bookClause AND DATE(last_activity) = ?',
+      whereArgs: args,
       orderBy: 'last_activity DESC',
       limit: 1,
     );
 
     if (existing.isNotEmpty) {
-      final currentMinutes =
-          (existing.first['minutes_read'] as num?)?.toInt() ?? 0;
-      return await db.update(
+      final row = existing.first;
+      final oldSeconds = (row['reading_seconds'] as num?)?.toInt() ??
+          ((row['minutes_read'] as num?)?.toInt() ?? 0) * 60;
+      final totalSeconds = oldSeconds + addedSeconds;
+      return db.update(
         'user_activities',
         {
-          'minutes_read': currentMinutes + minutes,
-          'last_activity': today.toIso8601String(),
+          'reading_seconds': totalSeconds,
+          'minutes_read': totalSeconds ~/ 60,
+          'action': action,
+          'last_activity': now.toIso8601String(),
         },
         where: 'id = ?',
-        whereArgs: [existing.first['id']],
+        whereArgs: [row['id']],
       );
-    } else {
-      final yesterday = today.subtract(const Duration(days: 1));
-      final yesterdayStr = yesterday.toIso8601String().substring(0, 10);
-      final yesterdayActivity = await db.query(
-        'user_activities',
-        where: 'user_id = ? AND DATE(last_activity) = ?',
-        whereArgs: [userId, yesterdayStr],
-        orderBy: 'last_activity DESC',
-        limit: 1,
-      );
-
-      int streak = 1;
-      if (yesterdayActivity.isNotEmpty) {
-        streak =
-            ((yesterdayActivity.first['current_streak'] as num?)?.toInt() ??
-                    1) +
-                1;
-      }
-
-      return await db.insert('user_activities', {
-        'user_id': userId,
-        'book_id': bookId,
-        'action': action,
-        'minutes_read': minutes,
-        'current_streak': streak,
-        'last_activity': today.toIso8601String(),
-      });
     }
+
+    final yesterdayStr = now.subtract(const Duration(days: 1))
+        .toIso8601String().substring(0, 10);
+    final yesterday = await db.query(
+      'user_activities',
+      where: 'user_id = ? AND DATE(last_activity) = ?',
+      whereArgs: [userId, yesterdayStr],
+      orderBy: 'last_activity DESC',
+      limit: 1,
+    );
+    final streak = yesterday.isNotEmpty
+        ? ((yesterday.first['current_streak'] as num?)?.toInt() ?? 0) + 1
+        : 1;
+
+    return db.insert('user_activities', {
+      'user_id': userId,
+      'book_id': bookId,
+      'action': action,
+      'minutes_read': addedSeconds ~/ 60,
+      'reading_seconds': addedSeconds,
+      'current_streak': streak,
+      'last_activity': now.toIso8601String(),
+    });
   }
 
-  // ==================== آمار کاربر ====================
+  // ==================== آمار واقعی کاربر ====================
 
-  static Future<Map<String, dynamic>> getUserStats(int userId) async {
+  static Future<Map<String, dynamic>> getUserStats(int userId, {String? username, String? displayName}) async {
     final db = await database;
-
-    final booksResult = await db.rawQuery(
-      'SELECT COUNT(DISTINCT book_id) as count FROM user_activities '
-      'WHERE user_id = ? AND action IN ("read", "complete")',
-      [userId],
-    );
-    final booksRead = (booksResult.first['count'] as num?)?.toInt() ?? 0;
-
-    final minutesResult = await db.rawQuery(
-      'SELECT SUM(minutes_read) as total FROM user_activities '
-      'WHERE user_id = ?',
-      [userId],
-    );
-    final minutesRead = (minutesResult.first['total'] as num?)?.toInt() ?? 0;
-
-    final streakResult = await db.query(
+    final activities = await db.query(
       'user_activities',
       where: 'user_id = ?',
       whereArgs: [userId],
       orderBy: 'last_activity DESC',
-      limit: 1,
     );
-    final streak = streakResult.isNotEmpty
-        ? (streakResult.first['current_streak'] as num?)?.toInt() ?? 0
-        : 0;
 
-    final ratingsResult =
-        await db.rawQuery('SELECT COUNT(*) as count FROM ratings');
-    final ratingsCount = (ratingsResult.first['count'] as num?)?.toInt() ?? 0;
+    var totalSeconds = 0;
+    final secondsByBook = <int, int>{};
+    final activeDays = <String>{};
+    var readAtNight = false;
+    for (final row in activities) {
+      final seconds = max(
+        (row['reading_seconds'] as num?)?.toInt() ?? 0,
+        ((row['minutes_read'] as num?)?.toInt() ?? 0) * 60,
+      );
+      totalSeconds += seconds;
+      final rawBookId = row['book_id'];
+      if (rawBookId is num && seconds > 0) {
+        final id = rawBookId.toInt();
+        secondsByBook[id] = (secondsByBook[id] ?? 0) + seconds;
+      }
+      final rawDate = row['last_activity']?.toString() ?? '';
+      if (seconds > 0 && rawDate.length >= 10) {
+        activeDays.add(rawDate.substring(0, 10));
+        final localTimestamp = DateTime.tryParse(rawDate);
+        if (localTimestamp != null &&
+            localTimestamp.hour >= 2 && localTimestamp.hour < 4) {
+          readAtNight = true;
+        }
+      }
+    }
 
-    final xp = (booksRead * 100) + (minutesRead ~/ 10) + (streak * 50);
+    final now = DateTime.now();
+    var cursor = DateTime(now.year, now.month, now.day);
+    String key(DateTime date) => date.toIso8601String().substring(0, 10);
+    if (!activeDays.contains(key(cursor))) {
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
+    var streak = 0;
+    while (activeDays.contains(key(cursor))) {
+      streak++;
+      cursor = cursor.subtract(const Duration(days: 1));
+    }
 
+    final booksRead = secondsByBook.length;
+    final completedResult = await db.rawQuery(
+      'SELECT COUNT(*) AS count FROM reading_progress WHERE user_id = ? AND is_completed = 1',
+      [userId],
+    );
+    final completedBooks = (completedResult.first['count'] as num?)?.toInt() ?? 0;
+
+    final userRows = await db.query('users', where: 'id = ?', whereArgs: [userId], limit: 1);
+    var ratingsCount = 0;
+    final ratingUsername = username ??
+        (userRows.isNotEmpty ? userRows.first['username']?.toString() : null);
+    if (ratingUsername != null && ratingUsername.isNotEmpty) {
+      final ratingRows = await db.rawQuery(
+        'SELECT COUNT(*) AS count FROM ratings WHERE user_name = ? OR user_name = ?',
+        [ratingUsername, displayName ?? ratingUsername],
+      );
+      ratingsCount = (ratingRows.first['count'] as num?)?.toInt() ?? 0;
+    }
+
+    final minutesRead = totalSeconds ~/ 60;
+    // Stable, auditable XP: two points per real minute, plus book milestones.
+    final xp = (minutesRead * 2) + (booksRead * 25) + (completedBooks * 50);
     return {
       'total_books_read': booksRead,
+      'total_completed_books': completedBooks,
+      'total_reading_seconds': totalSeconds,
       'total_minutes_read': minutesRead,
       'current_streak': streak,
       'total_ratings': ratingsCount,
+      'read_at_night': readAtNight,
       'xp': xp,
     };
   }
 
   // ==================== دستاوردها ====================
 
-  static Future<List<String>> getUnlockedAchievements() async {
+  static Future<List<String>> getUnlockedAchievements(int userId) async {
     final db = await database;
     try {
-      final rows = await db.query('achievements');
+      final rows = await db.query(
+        'achievements',
+        columns: ['achievement_id'],
+        where: 'user_id = ?',
+        whereArgs: [userId],
+      );
       return rows.map((r) => r['achievement_id'] as String).toList();
     } catch (_) {
       return [];

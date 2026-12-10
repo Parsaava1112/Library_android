@@ -32,6 +32,7 @@ class BookModel {
   final String coverUrl;
   final String fileUrl;
   final String filePath;
+  final String summaryPdfUrl;
   final int fileSize;
   final String type;
   final String category;
@@ -51,6 +52,7 @@ class BookModel {
     required this.coverUrl,
     required this.fileUrl,
     required this.filePath,
+    this.summaryPdfUrl = '',
     this.fileSize = 0,
     required this.type,
     required this.category,
@@ -61,6 +63,8 @@ class BookModel {
     this.isDownloaded = false,
     this.downloadedAt,
   });
+
+  bool get hasSummaryPdf => summaryPdfUrl.trim().isNotEmpty;
 
   String get readableSize {
     if (fileSize < 1024) return '$fileSize B';
@@ -119,6 +123,7 @@ class BookModel {
       'cover_url': coverUrl,
       'file_url': fileUrl,
       'file_path': filePath,
+      'summary_pdf_url': summaryPdfUrl,
       'file_size': fileSize,
       'type': type,
       'category': category,
@@ -154,6 +159,7 @@ class BookModel {
       coverUrl: _toStringValue(map['cover_url']),
       fileUrl: _toStringValue(map['file_url']),
       filePath: _toStringValue(map['file_path']),
+      summaryPdfUrl: _toStringValue(map['summary_pdf_url']),
       fileSize: _toInt(map['file_size']) ?? 0,
       type: _toStringValue(map['type'], 'pdf'),
       category: _toStringValue(map['category']),
@@ -175,6 +181,7 @@ class BookModel {
     String? coverUrl,
     String? fileUrl,
     String? filePath,
+    String? summaryPdfUrl,
     int? fileSize,
     String? type,
     String? category,
@@ -194,6 +201,7 @@ class BookModel {
       coverUrl: coverUrl ?? this.coverUrl,
       fileUrl: fileUrl ?? this.fileUrl,
       filePath: filePath ?? this.filePath,
+      summaryPdfUrl: summaryPdfUrl ?? this.summaryPdfUrl,
       fileSize: fileSize ?? this.fileSize,
       type: type ?? this.type,
       category: category ?? this.category,

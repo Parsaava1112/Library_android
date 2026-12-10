@@ -3,6 +3,13 @@ import '../../data/models/achievement_model.dart';
 import '../../core/database/db_helper.dart';
 
 class AchievementService {
+  /// Notifies visible screens when reading time, progress, or ratings change.
+  static final ValueNotifier<int> statsRevision = ValueNotifier<int>(0);
+
+  static void notifyStatsChanged() {
+    statsRevision.value++;
+  }
+
   /// لیست تمام دستاوردهای ممکن
   static final List<AchievementModel> allAchievements = [
     // ============ برنزی ============
@@ -150,17 +157,21 @@ class AchievementService {
   ];
 
   // ============ راه‌اندازی ============
-  static Future<void> initialize() async {
-    // بارگذاری دستاوردهای باز شده از دیتابیس
-    final unlocked = await DBHelper.getUnlockedAchievements();
+  static Future<void> initialize({int? userId}) async {
+    if (userId == null) {
+      AchievementModel.clearUnlocked();
+      return;
+    }
+    final unlocked = await DBHelper.getUnlockedAchievements(userId);
     AchievementModel.setUnlocked(unlocked);
   }
 
   // ============ بررسی و باز کردن دستاوردها ============
-  static Future<List<AchievementModel>> checkAndUnlock(int userId) async {
-    final stats = await DBHelper.getUserStats(userId);
+  static Future<List<AchievementModel>> checkAndUnlock(int userId, {String? username, String? displayName}) async {
+    final stats = await DBHelper.getUserStats(userId, username: username, displayName: displayName);
     final unlockedList = <AchievementModel>[];
-    final currentlyUnlocked = await DBHelper.getUnlockedAchievements();
+    final currentlyUnlocked = await DBHelper.getUnlockedAchievements(userId);
+    AchievementModel.setUnlocked(currentlyUnlocked);
 
     final booksRead = (stats['total_books_read'] as num?)?.toInt() ?? 0;
     final minutesRead = (stats['total_minutes_read'] as num?)?.toInt() ?? 0;
@@ -185,7 +196,7 @@ class AchievementService {
           earned = ratingsCount >= a.target;
           break;
         case 'special':
-          earned = false; // دستی باز می‌شود
+          earned = stats['read_at_night'] == true;
           break;
       }
 

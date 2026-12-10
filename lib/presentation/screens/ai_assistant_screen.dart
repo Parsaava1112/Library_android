@@ -19,12 +19,28 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   bool _sending = false;
   int? _bookId;
   String? _bookTitle;
+  int? _libraryBookCount;
+  int? _summaryPdfCount;
 
   @override
   void initState() {
     super.initState();
     _bookId = widget.initialBookId;
     _bookTitle = widget.initialBookTitle;
+    _loadLibraryOverview();
+  }
+
+  Future<void> _loadLibraryOverview() async {
+    try {
+      final data = await ApiService.fetchLibraryOverview();
+      if (!mounted) return;
+      setState(() {
+        _libraryBookCount = (data['total_books'] as num?)?.toInt();
+        _summaryPdfCount = (data['books_with_summary_pdf'] as num?)?.toInt();
+      });
+    } catch (e) {
+      debugPrint('Library overview unavailable: $e');
+    }
   }
 
   @override
@@ -96,6 +112,29 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
         ],
       ),
       body: Column(children: [
+        Container(
+          width: double.infinity,
+          margin: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [cs.primary.withOpacity(.12), cs.tertiary.withOpacity(.10)]),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: cs.primary.withOpacity(.18)),
+          ),
+          child: Row(children: [
+            Icon(Icons.account_balance_rounded, color: cs.primary, size: 21),
+            const SizedBox(width: 9),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('دستیار اختصاصی کتابخانه شهید بهشتی', style: GoogleFonts.vazirmatn(fontSize: 12, fontWeight: FontWeight.w900)),
+              Text(
+                _libraryBookCount == null
+                    ? 'در حال دریافت کاتالوگ کتابخانه...'
+                    : '$_libraryBookCount کتاب و $_summaryPdfCount خلاصه رسمی PDF در کاتالوگ',
+                style: GoogleFonts.vazirmatn(fontSize: 10, color: cs.onSurfaceVariant),
+              ),
+            ])),
+          ]),
+        ),
         if (_bookId != null)
           Container(
             margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -149,13 +188,13 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
           child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 42))
           .animate().scale(duration: 500.ms, curve: Curves.easeOutBack),
         const SizedBox(height: 22),
-        Text('سلام! من همراه مطالعه تو هستم',
+        Text('سلام! من دستیار کتابخانه شهید بهشتی هستم',
           textAlign: TextAlign.center,
           style: GoogleFonts.vazirmatn(fontSize: 21, fontWeight: FontWeight.w900, color: cs.onSurface)),
         const SizedBox(height: 8),
         Text(_bookId == null
-            ? 'هر سؤالی درباره درس‌ها، کتاب‌ها و موضوعات علمی داری بپرس.'
-            : 'درباره «${_bookTitle ?? "این کتاب"}» سؤال بپرس یا از من بخواه مفاهیمش را توضیح بدهم.',
+            ? 'من به کاتالوگ زنده کتابخانه شهید بهشتی و خلاصه‌های رسمی بارگذاری‌شده دسترسی دارم. درباره موجودی و محتوای کتاب‌ها بپرس.'
+            : 'درباره «${_bookTitle ?? "این کتاب"}» و خلاصه رسمی آن سؤال بپرس.',
           textAlign: TextAlign.center,
           style: GoogleFonts.vazirmatn(fontSize: 13, height: 1.8, color: cs.onSurfaceVariant)),
         const SizedBox(height: 24),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -34,17 +35,42 @@ class _AchievementsScreenState extends State<AchievementsScreen>
     super.initState();
     _tab = TabController(length: _tiers.length, vsync: this);
     _tab.addListener(() => setState(() {}));
+    AchievementService.statsRevision.addListener(_onStatsRevision);
     _load();
+  }
+
+  void _onStatsRevision() {
+    unawaited(_refreshStatsFromActivity());
+  }
+
+  Future<void> _refreshStatsFromActivity() async {
+    final user = await ApiService.getCurrentUser();
+    if (user?.id == null) return;
+    try {
+      final stats = await DBHelper.getUserStats(
+        user!.id!, username: user.username, displayName: user.name,
+      );
+      await AchievementService.checkAndUnlock(
+        user.id!, username: user.username, displayName: user.name,
+      );
+      if (!mounted) return;
+      setState(() {
+        _stats = stats;
+        _all = AchievementService.allAchievements;
+      });
+    } catch (e) {
+      debugPrint('Achievement stats refresh failed: $e');
+    }
   }
 
   Future<void> _load() async {
     setState(() => _loading = true);
-    await AchievementService.initialize();
     final user = await ApiService.getCurrentUser();
+    await AchievementService.initialize(userId: user?.id);
 
     if (user?.id != null) {
-      await AchievementService.checkAndUnlock(user!.id!);
-      final stats = await DBHelper.getUserStats(user.id!);
+      await AchievementService.checkAndUnlock(user!.id!, username: user.username, displayName: user.name);
+      final stats = await DBHelper.getUserStats(user.id!, username: user.username, displayName: user.name);
       if (!mounted) return;
       setState(() {
         _stats = stats;
@@ -62,6 +88,7 @@ class _AchievementsScreenState extends State<AchievementsScreen>
 
   @override
   void dispose() {
+    AchievementService.statsRevision.removeListener(_onStatsRevision);
     _tab.dispose();
     super.dispose();
   }

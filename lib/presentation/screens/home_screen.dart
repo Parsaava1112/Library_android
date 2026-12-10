@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -17,7 +18,6 @@ import 'book_detail_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'achievements_screen.dart';
-import 'leaderboard_screen.dart';
 import 'ai_assistant_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -49,7 +49,35 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    AchievementService.statsRevision.addListener(_onStatsRevision);
     _loadAll();
+  }
+
+  void _onStatsRevision() {
+    unawaited(_refreshStatsFromActivity());
+  }
+
+  Future<void> _refreshStatsFromActivity() async {
+    final user = _user ?? await ApiService.getCurrentUser();
+    if (user?.id == null) return;
+    try {
+      final stats = await DBHelper.getUserStats(
+        user!.id!, username: user.username, displayName: user.name,
+      );
+      await AchievementService.checkAndUnlock(
+        user.id!, username: user.username, displayName: user.name,
+      );
+      if (!mounted) return;
+      setState(() => _stats = stats);
+    } catch (e) {
+      debugPrint('Live stats refresh failed: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    AchievementService.statsRevision.removeListener(_onStatsRevision);
+    super.dispose();
   }
 
   // ==================== Load Data ====================
@@ -62,8 +90,6 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     try {
-      await AchievementService.initialize();
-
       List<BookModel> books = [];
 
       try {
@@ -93,6 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       final user = await ApiService.getCurrentUser();
+      await AchievementService.initialize(userId: user?.id);
 
       Map<String, dynamic> stats = {
         'total_books_read': 0,
@@ -103,9 +130,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
       if (user?.id != null) {
         try {
-          stats = await DBHelper.getUserStats(user!.id!);
+          stats = await DBHelper.getUserStats(user!.id!, username: user.username, displayName: user.name);
 
-          await AchievementService.checkAndUnlock(user.id!);
+          await AchievementService.checkAndUnlock(user.id!, username: user.username, displayName: user.name);
         } catch (e) {
           debugPrint('Stats loading error: $e');
         }
@@ -246,13 +273,19 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
 
-      floatingActionButton: FloatingActionButton(
-        onPressed: _manualSync,
-        backgroundColor: theme.colorScheme.primary,
-        tooltip: 'همگام‌سازی با سرور',
-        child: const Icon(
-          Icons.sync_rounded,
-          color: Colors.white,
+      // دکمه همگام‌سازی در گوشه پایین صفحه و بالاتر از نوار ناوبری قرار می‌گیرد.
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 76),
+        child: FloatingActionButton(
+          onPressed: _manualSync,
+          backgroundColor: theme.colorScheme.primary,
+          tooltip: 'همگام‌سازی با سرور',
+          elevation: 6,
+          child: const Icon(
+            Icons.sync_rounded,
+            color: Colors.white,
+          ),
         ),
       ),
 
@@ -557,20 +590,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                   ),
 
-                  const SizedBox(width: 8),
-
-                  _bannerButton(
-                    icon: Icons.emoji_events_rounded,
-                    tooltip: 'جدول رتبه‌بندی',
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const LeaderboardScreen(),
-                        ),
-                      ).then((_) => _loadAll());
-                    },
-                  ),
                 ],
               ),
 

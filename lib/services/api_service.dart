@@ -4,11 +4,13 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../data/models/user_model.dart';
 import '../data/models/book_model.dart';
 import '../data/models/rating_model.dart';
 import '../core/database/db_helper.dart';
+import '../core/services/achievement_service.dart';
 
 class ApiService {
   // ==================== تنظیمات ====================
@@ -490,6 +492,7 @@ class ApiService {
     required String userName,
     required double rating,
     String? comment,
+    bool queueOnFailure = true,
   }) async {
     try {
       final response = await _post('/ratings', {
@@ -501,14 +504,18 @@ class ApiService {
       _handleResponse(response);
       return {'success': true, 'message': 'امتیاز ثبت شد'};
     } on ApiException catch (e) {
-      await _queueRating(bookId, userName, rating, comment);
-      return {'success': false, 'error': e.message, 'queued': true};
+      if (queueOnFailure) {
+        await _queueRating(bookId, userName, rating, comment);
+      }
+      return {'success': false, 'error': e.message, 'queued': queueOnFailure};
     } catch (e) {
-      await _queueRating(bookId, userName, rating, comment);
+      if (queueOnFailure) {
+        await _queueRating(bookId, userName, rating, comment);
+      }
       return {
         'success': false,
         'error': 'در صف آفلاین ذخیره شد',
-        'queued': true,
+        'queued': queueOnFailure,
       };
     }
   }
@@ -538,7 +545,15 @@ class ApiService {
     }
   }
 
-  // ==================== هوش مصنوعی ====================
+  // ==================== هوش مصنوعی و فایل خلاصه رسمی ====================
+
+  static Uri summaryPdfUri(int bookId) =>
+      Uri.parse('$baseUrl/books/$bookId/summary-pdf');
+
+  static Future<Map<String, dynamic>> fetchLibraryOverview() async {
+    final response = await _get('/ai/library-overview');
+    return _responseMap(_handleResponse(response));
+  }
 
   static Future<List<BookModel>> fetchRecommendations({
     required int userId,
@@ -553,12 +568,6 @@ class ApiService {
       all.sort((a, b) => b.rating.compareTo(a.rating));
       return all.take(limit).toList();
     }
-  }
-
-  static Future<String> summarizeBook(int bookId) async {
-    final response = await _postOnce('/ai/books/$bookId/summary', {}, timeout: _aiTimeout);
-    final data = _handleResponse(response) as Map<String, dynamic>;
-    return (data['summary'] ?? '').toString();
   }
 
   static Future<String> chatAboutBook({
@@ -631,7 +640,8 @@ class ApiService {
 
   static Future<Map<String, dynamic>> fetchUserStats(int userId) async {
     try {
-      final response = await _get('/ai/stats/$userId');
+      final today = DateTime.now().toIso8601String().substring(0, 10);
+      final response = await _get('/ai/stats/$userId?client_date=$today');
       final data = _handleResponse(response) as Map<String, dynamic>;
       return data;
     } catch (e) {
@@ -646,45 +656,76 @@ class ApiService {
 
   static Future<bool> recordActivity({
     required int userId,
-    required int bookId,
+    required int bookId, // شناسه سرور
+    int? localBookId,
     required String action,
     int minutes = 0,
+    int seconds = 0,
+    String? eventId,
+    String? activityDate,
+    int? clientHour,
+    bool recordLocally = true,
   }) async {
+    final actualSeconds = seconds > 0 ? seconds : minutes * 60;
+    if (actualSeconds <= 0) return true;
+    final id = eventId ?? const Uuid().v4();
+    final payload = <String, dynamic>{
+      'user_id': userId,
+      'book_id': bookId,
+      'action': action,
+      'seconds': actualSeconds,
+      'event_id': id,
+      'activity_date': activityDate ??
+          DateTime.now().toIso8601String().substring(0, 10),
+      'client_hour': clientHour ?? DateTime.now().hour,
+    };
+
+    // Local statistics remain available offline and use the local SQLite ID.
+    if (recordLocally) {
+      await DBHelper.recordActivity(
+        userId: userId,
+        bookId: localBookId ?? bookId,
+        action: action,
+        seconds: actualSeconds,
+      );
+      AchievementService.notifyStatsChanged();
+    }
+
     try {
-      final response = await _post('/ai/activity', {
-        'user_id': userId,
-        'book_id': bookId,
-        'action': action,
-        'minutes': minutes,
-      });
+      final response = await _postOnce(
+        '/ai/activity',
+        payload,
+        timeout: const Duration(seconds: 12),
+      );
       _handleResponse(response);
       return true;
     } catch (e) {
-      await DBHelper.addToSyncQueue(
-        'activity',
-        jsonEncode({
-          'user_id': userId,
-          'book_id': bookId,
-          'action': action,
-          'minutes': minutes,
-        }),
-      );
+      await DBHelper.addToSyncQueue('activity', jsonEncode(payload));
+      debugPrint('Activity queued for sync: $e');
       return false;
     }
   }
 
-  // ==================== لیدربورد ====================
-
-  static Future<List<Map<String, dynamic>>> fetchLeaderboard({
-    String period = 'weekly',
+  static Future<void> saveReadingProgress({
+    required int userId,
+    required int bookId,
+    required int currentPage,
+    required int totalPages,
   }) async {
     try {
-      final response = await _get('/leaderboard?period=$period');
-      final data = _handleResponse(response) as List;
-      return data.cast<Map<String, dynamic>>();
+      final response = await _postOnce(
+        '/reading/progress',
+        {
+          'user_id': userId,
+          'book_id': bookId,
+          'current_page': currentPage,
+          'total_pages': totalPages,
+        },
+        timeout: const Duration(seconds: 12),
+      );
+      _handleResponse(response);
     } catch (e) {
-      debugPrint('❌ fetchLeaderboard error: $e');
-      return [];
+      debugPrint('Reading progress sync failed: $e');
     }
   }
 
@@ -762,6 +803,7 @@ class ApiService {
                 userName: payload['user_name'],
                 rating: (payload['rating'] as num).toDouble(),
                 comment: payload['comment'],
+                queueOnFailure: false,
               );
               success = result['success'] == true;
               break;
@@ -771,6 +813,11 @@ class ApiService {
                 bookId: payload['book_id'],
                 action: payload['action'],
                 minutes: payload['minutes'] ?? 0,
+                seconds: payload['seconds'] ?? 0,
+                eventId: payload['event_id']?.toString(),
+                activityDate: payload['activity_date']?.toString(),
+                clientHour: (payload['client_hour'] as num?)?.toInt(),
+                recordLocally: false,
               );
               break;
             default:

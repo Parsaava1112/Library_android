@@ -14,6 +14,7 @@ import 'pdf_reader_screen.dart';
 import 'audio_player_screen.dart';
 import 'video_player_screen.dart';
 import 'ai_assistant_screen.dart';
+import 'summary_pdf_screen.dart';
 class BookDetailScreen extends StatefulWidget {
   final BookModel book;
   const BookDetailScreen({super.key, required this.book});
@@ -400,9 +401,9 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       Row(children: [
         Expanded(
             child: OutlinedButton.icon(
-          onPressed: _aiBusy ? null : _showBookSummary,
-          icon: const Icon(Icons.auto_awesome_rounded),
-          label: Text('خلاصه کن',
+          onPressed: _aiBusy ? null : _openBookSummary,
+          icon: const Icon(Icons.picture_as_pdf_rounded),
+          label: Text('خلاصه کتاب',
               style: GoogleFonts.vazirmatn(fontWeight: FontWeight.bold)),
         )),
         const SizedBox(width: 10),
@@ -416,7 +417,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
       ]),
       const SizedBox(height: 6),
       Text(
-          'پاسخ‌ها بر اساس اطلاعات و فایل رسمی همین کتاب در کتابخانه تولید می‌شوند.',
+          'خلاصه PDF رسمی کتاب را ببین یا درباره کتاب با دستیار کتابخانه گفتگو کن.',
           style: GoogleFonts.vazirmatn(
               fontSize: 11, color: theme.colorScheme.onSurfaceVariant)),
     ]);
@@ -424,46 +425,45 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
 
   int? get _aiBookId => _book.serverId ?? _book.id;
 
-  Future<void> _showBookSummary() async {
+  Future<void> _openBookSummary() async {
     final id = _aiBookId;
-    if (id == null) return;
-    if (_aiBusy) return;
+    if (id == null || _aiBusy) return;
+
     setState(() => _aiBusy = true);
-    unawaited(showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const _SummaryLoadingDialog(),
-    ));
     try {
-      final summary = await ApiService.summarizeBook(id);
-      if (!mounted) return;
-      if (Navigator.of(context, rootNavigator: true).canPop()) {
-        Navigator.of(context, rootNavigator: true).pop();
-      }
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text('خلاصه «${_book.title}»',
-              style: GoogleFonts.vazirmatn(fontWeight: FontWeight.bold)),
-          content: SingleChildScrollView(
-            child: SelectableText(summary,
-                style: GoogleFonts.vazirmatn(height: 1.9))),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text('بستن', style: GoogleFonts.vazirmatn()))
-          ],
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        if (Navigator.of(context, rootNavigator: true).canPop()) {
-          Navigator.of(context, rootNavigator: true).pop();
+      // Refresh only this book's metadata: the manager may have uploaded its
+      // summary PDF after the current list was cached on the device.
+      final latest = await ApiService.fetchBookDetail(id);
+      if (latest != null && mounted) {
+        _book = latest.copyWith(
+          id: _book.id,
+          serverId: id,
+          filePath: _book.filePath,
+          isDownloaded: _book.isDownloaded,
+          downloadedAt: _book.downloadedAt,
+        );
+        if (_book.id != null) {
+          await DBHelper.updateBook(_book);
         }
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('خلاصه‌سازی انجام نشد: $e',
-              style: GoogleFonts.vazirmatn())));
       }
+
+      if (!mounted) return;
+      if (!_book.hasSummaryPdf) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'خلاصه PDF این کتاب هنوز توسط مدیر کتابخانه بارگذاری نشده است.',
+              style: GoogleFonts.vazirmatn(),
+            ),
+          ),
+        );
+        return;
+      }
+
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => SummaryPdfScreen(book: _book)),
+      );
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }

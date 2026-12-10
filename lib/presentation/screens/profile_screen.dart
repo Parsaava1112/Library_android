@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -27,7 +28,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    AchievementService.statsRevision.addListener(_onStatsRevision);
     _load();
+  }
+
+  void _onStatsRevision() {
+    unawaited(_refreshStatsFromActivity());
+  }
+
+  Future<void> _refreshStatsFromActivity() async {
+    final user = _user ?? await ApiService.getCurrentUser();
+    if (user?.id == null) return;
+    try {
+      final stats = await DBHelper.getUserStats(
+        user!.id!, username: user.username, displayName: user.name,
+      );
+      await AchievementService.checkAndUnlock(
+        user.id!, username: user.username, displayName: user.name,
+      );
+      if (!mounted) return;
+      setState(() => _stats = stats);
+    } catch (e) {
+      debugPrint('Profile stats refresh failed: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    AchievementService.statsRevision.removeListener(_onStatsRevision);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -39,7 +68,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       'xp': 0,
     };
     if (user?.id != null) {
-      stats = await DBHelper.getUserStats(user!.id!);
+      await AchievementService.initialize(userId: user!.id);
+      await AchievementService.checkAndUnlock(user.id!, username: user.username, displayName: user.name);
+      stats = await DBHelper.getUserStats(user.id!, username: user.username, displayName: user.name);
+    } else {
+      await AchievementService.initialize();
     }
     if (!mounted) return;
     setState(() {
@@ -121,7 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ).animate().fadeIn(delay: 200.ms),
         const SizedBox(height: 4),
         Text(
-          'کد ملی: ${_user?.username ?? '---'}',
+          'شناسه کاربری: ${_user?.username ?? '---'}',
           style: GoogleFonts.vazirmatn(
             fontSize: 13,
             color: theme.colorScheme.onSurface.withOpacity(0.6),

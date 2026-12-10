@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/database/db_helper.dart';
+import '../../core/services/achievement_service.dart';
 import '../../data/models/rating_model.dart';
 import '../../services/api_service.dart';
 
@@ -46,6 +49,14 @@ class _RatingWidgetState extends State<RatingWidget>
 
     await DBHelper.insertRating(rating);
     await DBHelper.updateBookRating(widget.bookId);
+    AchievementService.notifyStatsChanged();
+    // Persist the rating in the central catalogue too; ApiService queues it
+    // automatically when the device is offline.
+    unawaited(ApiService.submitRating(
+      bookId: widget.bookId,
+      userName: rating.userName,
+      rating: rating.rating,
+    ));
 
     if (!mounted) return;
     setState(() => _submitting = false);
