@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,7 +13,7 @@ import '../widgets/rating_widget.dart';
 import 'pdf_reader_screen.dart';
 import 'audio_player_screen.dart';
 import 'video_player_screen.dart';
-
+import 'ai_assistant_screen.dart';
 class BookDetailScreen extends StatefulWidget {
   final BookModel book;
   const BookDetailScreen({super.key, required this.book});
@@ -408,7 +410,7 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
             child: ElevatedButton.icon(
           onPressed: _aiBusy ? null : _showBookChat,
           icon: const Icon(Icons.forum_outlined),
-          label: Text('گفت‌وگو با کتاب',
+          label: Text('گفت‌وگو با هوش مصنوعی',
               style: GoogleFonts.vazirmatn(fontWeight: FontWeight.bold)),
         )),
       ]),
@@ -425,29 +427,43 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   Future<void> _showBookSummary() async {
     final id = _aiBookId;
     if (id == null) return;
+    if (_aiBusy) return;
     setState(() => _aiBusy = true);
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const _SummaryLoadingDialog(),
+    ));
     try {
       final summary = await ApiService.summarizeBook(id);
       if (!mounted) return;
+      if (Navigator.of(context, rootNavigator: true).canPop()) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
       await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-                title: Text('خلاصه «${_book.title}»',
-                    style: GoogleFonts.vazirmatn(fontWeight: FontWeight.bold)),
-                content: SingleChildScrollView(
-                    child: SelectableText(summary,
-                        style: GoogleFonts.vazirmatn(height: 1.9))),
-                actions: [
-                  TextButton(
-                      onPressed: () => Navigator.pop(dialogContext),
-                      child: Text('بستن', style: GoogleFonts.vazirmatn()))
-                ],
-              ));
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('خلاصه «${_book.title}»',
+              style: GoogleFonts.vazirmatn(fontWeight: FontWeight.bold)),
+          content: SingleChildScrollView(
+            child: SelectableText(summary,
+                style: GoogleFonts.vazirmatn(height: 1.9))),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text('بستن', style: GoogleFonts.vazirmatn()))
+          ],
+        ),
+      );
     } catch (e) {
-      if (mounted)
+      if (mounted) {
+        if (Navigator.of(context, rootNavigator: true).canPop()) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('خلاصه‌سازی انجام نشد: $e',
-                style: GoogleFonts.vazirmatn())));
+          content: Text('خلاصه‌سازی انجام نشد: $e',
+              style: GoogleFonts.vazirmatn())));
+      }
     } finally {
       if (mounted) setState(() => _aiBusy = false);
     }
@@ -456,44 +472,15 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   Future<void> _showBookChat() async {
     final id = _aiBookId;
     if (id == null) return;
-    final controller = TextEditingController();
-    final history = <Map<String, String>>[];
-    bool sending = false;
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) =>
-          StatefulBuilder(builder: (context, setSheetState) {
-        return _BookChatSheet(
-          title: _book.title,
-          controller: controller,
-          history: history,
-          onSend: (question) async {
-            if (question.trim().isEmpty || sending) return;
-            setSheetState(() => sending = true);
-            history.add({'role': 'user', 'content': question.trim()});
-            try {
-              final answer = await ApiService.chatAboutBook(
-                  bookId: id,
-                  question: question.trim(),
-                  history: history.take(history.length - 1).toList());
-              history.add({'role': 'assistant', 'content': answer});
-              controller.clear();
-            } catch (e) {
-              history.add({
-                'role': 'assistant',
-                'content': 'ارتباط با دستیار برقرار نشد: $e'
-              });
-            } finally {
-              setSheetState(() => sending = false);
-            }
-          },
-          sending: sending,
-        );
-      }),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AiAssistantScreen(
+          initialBookId: id,
+          initialBookTitle: _book.title,
+        ),
+      ),
     );
-    controller.dispose();
   }
 
   Widget _buildActionButtons(ThemeData theme) {
@@ -590,76 +577,82 @@ class _BookDetailScreenState extends State<BookDetailScreen> {
   }
 }
 
-class _BookChatSheet extends StatelessWidget {
-  final String title;
-  final TextEditingController controller;
-  final List<Map<String, String>> history;
-  final Future<void> Function(String) onSend;
-  final bool sending;
-  const _BookChatSheet(
-      {required this.title,
-      required this.controller,
-      required this.history,
-      required this.onSend,
-      required this.sending});
+class _SummaryLoadingDialog extends StatefulWidget {
+  const _SummaryLoadingDialog();
+
+  @override
+  State<_SummaryLoadingDialog> createState() => _SummaryLoadingDialogState();
+}
+
+class _SummaryLoadingDialogState extends State<_SummaryLoadingDialog> {
+  static const _steps = [
+    'در حال آماده‌سازی کتاب...',
+    'در حال بررسی محتوای مهم...',
+    'در حال استخراج نکته‌های کلیدی...',
+    'در حال مرتب‌سازی خلاصه...',
+  ];
+  int _step = 0;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(milliseconds: 2200), (_) {
+      if (mounted) setState(() => _step = (_step + 1) % _steps.length);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          top: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16),
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * .72,
-        child: Column(children: [
-          Text('گفت‌وگو درباره $title',
-              style: GoogleFonts.vazirmatn(
-                  fontWeight: FontWeight.bold, fontSize: 17)),
+    final cs = Theme.of(context).colorScheme;
+    return Dialog(
+      backgroundColor: cs.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 28, 24, 26),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            width: 76, height: 76,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(colors: [cs.primary, cs.tertiary]),
+              boxShadow: [BoxShadow(color: cs.primary.withOpacity(.22), blurRadius: 22)],
+            ),
+            child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 36),
+          ),
+          const SizedBox(height: 18),
+          Text('در حال ساخت خلاصه هوشمند',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.vazirmatn(fontSize: 16, fontWeight: FontWeight.w900, color: cs.onSurface)),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 22,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 350),
+              child: Text(_steps[_step], key: ValueKey(_step),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.vazirmatn(fontSize: 11, color: cs.onSurfaceVariant)),
+            ),
+          ),
+          const SizedBox(height: 20),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: LinearProgressIndicator(
+              minHeight: 7,
+              backgroundColor: cs.primary.withOpacity(.10),
+              valueColor: AlwaysStoppedAnimation(cs.secondary),
+            ),
+          ),
           const SizedBox(height: 12),
-          Expanded(
-              child: ListView.builder(
-            itemCount: history.length,
-            itemBuilder: (_, i) {
-              final item = history[i];
-              final isUser = item['role'] == 'user';
-              return Align(
-                  alignment:
-                      isUser ? Alignment.centerRight : Alignment.centerLeft,
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(vertical: 5),
-                    padding: const EdgeInsets.all(12),
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    decoration: BoxDecoration(
-                        color: isUser
-                            ? Theme.of(context).colorScheme.primaryContainer
-                            : Theme.of(context)
-                                .colorScheme
-                                .surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(14)),
-                    child: SelectableText(item['content'] ?? '',
-                        style: GoogleFonts.vazirmatn(height: 1.7)),
-                  ));
-            },
-          )),
-          if (sending) const LinearProgressIndicator(),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(
-                child: TextField(
-                    controller: controller,
-                    minLines: 1,
-                    maxLines: 3,
-                    decoration: InputDecoration(
-                        hintText: 'درباره این کتاب بپرس...',
-                        hintStyle: GoogleFonts.vazirmatn(),
-                        border: const OutlineInputBorder()))),
-            const SizedBox(width: 8),
-            IconButton.filled(
-                onPressed: sending ? null : () => onSend(controller.text),
-                icon: const Icon(Icons.send_rounded)),
-          ]),
+          Text('کمی صبر کن؛ بهترین نکته‌ها در حال آماده‌شدن هستند.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.vazirmatn(fontSize: 10, color: cs.onSurfaceVariant)),
         ]),
       ),
     );

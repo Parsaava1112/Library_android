@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:just_audio_background/just_audio_background.dart';
 
 import 'core/theme/theme_controller.dart';
+import 'core/services/daily_motivation_service.dart';
 import 'presentation/screens/splash_screen.dart';
 import 'services/api_service.dart';
 
@@ -20,6 +21,12 @@ void main() async {
       await ApiService.initializeSession();
     } catch (e) {
       debugPrint('⚠️ Session restore failed: $e');
+    }
+
+    try {
+      await DailyMotivationService.instance.initializeAndSchedule();
+    } catch (e) {
+      debugPrint('⚠️ Daily notifications init failed: $e');
     }
 
     try {

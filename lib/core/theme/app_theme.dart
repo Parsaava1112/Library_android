@@ -5,12 +5,12 @@ import 'package:google_fonts/google_fonts.dart';
 class AppThemes {
   static const List<AppColorScheme> palettes = [
     AppColorScheme(
-      name: 'سبز مقاومت',
-      primary: Color(0xFF1B5E20),
-      secondary: Color(0xFFFFD700),
-      accent: Color(0xFFFF6F00),
-      surface: Color(0xFFF1F8E9),
-      darkBg: Color(0xFF0A1A0B),
+      name: 'Academic Premium',
+      primary: Color(0xFF123B35),
+      secondary: Color(0xFFD6A85F),
+      accent: Color(0xFF36A58A),
+      surface: Color(0xFFF5F3ED),
+      darkBg: Color(0xFF101D1A),
     ),
     AppColorScheme(
       name: 'نیلی شب',
@@ -58,38 +58,37 @@ class AppThemes {
     required int paletteIndex,
     required Brightness brightness,
   }) {
-    // جلوگیری از خطا در صورت دریافت اندیس نامعتبر
     final safeIndex = paletteIndex.clamp(0, palettes.length - 1);
     final p = palettes[safeIndex];
-
     final isDark = brightness == Brightness.dark;
-
+    final background = isDark ? p.darkBg : p.surface;
+    final surface = isDark ? const Color(0xFF1B2A26) : const Color(0xFFFFFEFB);
     final scheme = ColorScheme.fromSeed(
       seedColor: p.primary,
       brightness: brightness,
     ).copyWith(
-      primary: isDark ? p.secondary : p.primary,
-      secondary: isDark ? p.accent : p.secondary,
+      primary: p.primary,
+      secondary: p.secondary,
       tertiary: p.accent,
-      surface: isDark ? const Color(0xFF1A1A1A) : p.surface,
-      onPrimary: isDark ? Colors.black : Colors.white,
-      onSurface: isDark ? Colors.white : const Color(0xFF1A1A1A),
+      surface: surface,
+      onPrimary: Colors.white,
+      onSecondary: const Color(0xFF1B2A26),
+      onSurface: isDark ? const Color(0xFFF3F5F1) : const Color(0xFF24332F),
+      surfaceVariant:
+          isDark ? const Color(0xFF263832) : const Color(0xFFECEFE8),
+      outline: isDark ? const Color(0xFF496158) : const Color(0xFFDCE3D9),
     );
-
     final textTheme = GoogleFonts.vazirmatnTextTheme(
       isDark ? ThemeData.dark().textTheme : ThemeData.light().textTheme,
     );
-
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-
-      scaffoldBackgroundColor: isDark ? p.darkBg : p.surface,
-
+      scaffoldBackgroundColor: background,
       fontFamily: GoogleFonts.vazirmatn().fontFamily,
       textTheme: textTheme,
-
+      splashFactory: InkSparkle.splashFactory,
       appBarTheme: AppBarTheme(
         backgroundColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
@@ -97,102 +96,68 @@ class AppThemes {
         centerTitle: true,
         scrolledUnderElevation: 0,
         titleTextStyle: GoogleFonts.vazirmatn(
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-          color: scheme.onSurface,
+          fontSize: 19, fontWeight: FontWeight.w800, color: scheme.onSurface,
         ),
       ),
-
-      // اصلاح اصلی: CardTheme به CardThemeData تغییر کرده است.
       cardTheme: CardThemeData(
-        color: isDark
-            ? Colors.white.withOpacity(0.06)
-            : Colors.white.withOpacity(0.85),
+        color: surface,
         elevation: 0,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: BorderSide(
-            color: scheme.primary.withOpacity(0.1),
-            width: 1,
-          ),
+          side: BorderSide(color: scheme.outline.withOpacity(.55)),
         ),
         clipBehavior: Clip.antiAlias,
       ),
-
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: scheme.primary,
           foregroundColor: scheme.onPrimary,
-          padding: const EdgeInsets.symmetric(
-            horizontal: 28,
-            vertical: 16,
-          ),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
           elevation: 0,
-          textStyle: GoogleFonts.vazirmatn(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 15),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+          textStyle: GoogleFonts.vazirmatn(fontSize: 14, fontWeight: FontWeight.w800),
         ),
       ),
-
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark
-            ? Colors.white.withOpacity(0.05)
-            : Colors.white.withOpacity(0.9),
+        fillColor: isDark ? Colors.white.withOpacity(.045) : Colors.white,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide.none,
+          borderSide: BorderSide(color: scheme.outline),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: scheme.primary.withOpacity(0.15),
-            width: 1.5,
-          ),
+          borderSide: BorderSide(color: scheme.outline.withOpacity(.7)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(18),
-          borderSide: BorderSide(
-            color: scheme.primary,
-            width: 2,
-          ),
+          borderSide: BorderSide(color: scheme.secondary, width: 1.7),
         ),
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 18,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       ),
-
       chipTheme: ChipThemeData(
-        backgroundColor: isDark
-            ? Colors.white.withOpacity(0.08)
-            : Colors.white,
+        backgroundColor: scheme.surfaceContainerHighest,
         selectedColor: scheme.primary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(30),
-        ),
-        side: BorderSide(
-          color: scheme.primary.withOpacity(0.2),
-        ),
-        labelStyle: GoogleFonts.vazirmatn(
-          fontWeight: FontWeight.w600,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+        side: BorderSide(color: scheme.outline.withOpacity(.5)),
+        labelStyle: GoogleFonts.vazirmatn(fontWeight: FontWeight.w600),
       ),
-
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: surface,
+        indicatorColor: scheme.secondary.withOpacity(.22),
+        elevation: 0,
+        labelTextStyle: MaterialStateProperty.resolveWith((states) =>
+          GoogleFonts.vazirmatn(fontSize: 10, fontWeight:
+            states.contains(MaterialState.selected) ? FontWeight.w800 : FontWeight.w500)),
+      ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: scheme.primary,
-        contentTextStyle: GoogleFonts.vazirmatn(
-          color: scheme.onPrimary,
-        ),
+        contentTextStyle: GoogleFonts.vazirmatn(color: Colors.white),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
+      dividerTheme: DividerThemeData(color: scheme.outline.withOpacity(.55)),
     );
   }
 }

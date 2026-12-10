@@ -27,7 +27,7 @@ class AnimatedBottomNav extends StatelessWidget {
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      height: 72,
+      height: 70,
       decoration: BoxDecoration(
         color: isDark
             ? const Color(0xFF1E1E1E).withOpacity(0.95)
@@ -52,7 +52,7 @@ class AnimatedBottomNav extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 350),
                 curve: Curves.easeOutCubic,
-                margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 8),
                 decoration: BoxDecoration(
                   color: active ? scheme.primary.withOpacity(0.12) : null,
                   borderRadius: BorderRadius.circular(22),
@@ -69,14 +69,14 @@ class AnimatedBottomNav extends StatelessWidget {
                         color: active
                             ? scheme.primary
                             : scheme.onSurface.withOpacity(0.5),
-                        size: 26,
+                        size: 23,
                       ),
                     ),
                     const SizedBox(height: 2),
                     AnimatedDefaultTextStyle(
                       duration: const Duration(milliseconds: 250),
                       style: GoogleFonts.vazirmatn(
-                        fontSize: active ? 11 : 10,
+                        fontSize: active ? 9.5 : 9,
                         fontWeight:
                             active ? FontWeight.bold : FontWeight.normal,
                         color: active

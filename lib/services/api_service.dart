@@ -567,6 +567,24 @@ class ApiService {
     return (data['answer'] ?? '').toString();
   }
 
+  /// گفت‌وگوی عمومی با دستیار هوشمند.
+  /// سرور باید POST /ai/chat را با message و history پشتیبانی کند.
+  static Future<String> chatWithAssistant({
+    required String message,
+    List<Map<String, String>> history = const [],
+    int? bookId,
+  }) async {
+    final response = await _postOnce('/ai/chat', {
+      'message': message,
+      'history': history,
+      if (bookId != null) 'book_id': bookId,
+    });
+    final data = _handleResponse(response) as Map<String, dynamic>;
+    final answer = (data['answer'] ?? data['message'] ?? '').toString().trim();
+    if (answer.isEmpty) throw Exception('پاسخ خالی از سرور دریافت شد');
+    return answer;
+  }
+
   static Future<List<Map<String, dynamic>>> fetchSmartRecommendations(
       int userId) async {
     final response = await _get('/ai/recommendations/smart/$userId');

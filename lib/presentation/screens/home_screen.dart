@@ -18,6 +18,7 @@ import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'achievements_screen.dart';
 import 'leaderboard_screen.dart';
+import 'ai_assistant_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -271,6 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     slivers: [
                       _buildAppBar(theme, themeController),
                       _buildWelcomeBanner(theme),
+                      _buildAiSpotlight(theme),
                       _buildStatsRow(theme),
                       _buildCategoryChips(theme),
                       _buildBookList(theme),
@@ -280,6 +282,80 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAiSpotlight(ThemeData theme) {
+    final cs = theme.colorScheme;
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(22),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AiAssistantScreen()),
+            ),
+            child: Ink(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [
+                    cs.primary.withOpacity(.98),
+                    cs.primary.withOpacity(.86),
+                    cs.tertiary.withOpacity(.85),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [
+                  BoxShadow(
+                    color: cs.primary.withOpacity(.18),
+                    blurRadius: 18,
+                    offset: const Offset(0, 7),
+                  ),
+                ],
+              ),
+              child: Row(children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(.17),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withOpacity(.2)),
+                  ),
+                  child: const Icon(Icons.auto_awesome_rounded,
+                      color: Colors.white, size: 26),
+                ),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('همراه هوشمند مطالعه',
+                        style: GoogleFonts.vazirmatn(
+                          color: Colors.white, fontSize: 14,
+                          fontWeight: FontWeight.w900)),
+                      const SizedBox(height: 3),
+                      Text('هر چیزی می‌خواهی بپرس؛ از کتاب‌ها تا درس‌ها',
+                        maxLines: 2,
+                        style: GoogleFonts.vazirmatn(
+                          color: Colors.white.withOpacity(.86), fontSize: 10.5)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white, size: 16),
+              ]),
+            ),
+          ),
         ),
       ),
     );
