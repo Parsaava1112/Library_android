@@ -26,6 +26,11 @@ class ApiService {
   }
 
   static const Duration _timeout = Duration(seconds: 30);
+
+  // AI generation can take longer than ordinary API calls.
+  // Keep this below the API proxy timeout configured on the server.
+  static const Duration _aiTimeout = Duration(seconds: 75);
+
   static const int _maxRetries = 3;
   static const Duration _retryDelay = Duration(seconds: 2);
 
@@ -161,12 +166,14 @@ class ApiService {
   // the provider has already completed and billed the inference.
   static Future<http.Response> _postOnce(
     String endpoint,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    Duration timeout = _timeout,
+  }) async {
     final uri = Uri.parse('$baseUrl$endpoint');
+    debugPrint('🤖 AI/API POST: $uri (timeout: ${timeout.inSeconds}s)');
     return http
         .post(uri, headers: _headers, body: jsonEncode(body))
-        .timeout(_timeout);
+        .timeout(timeout);
   }
 
   static Future<http.Response> _put(
@@ -549,7 +556,7 @@ class ApiService {
   }
 
   static Future<String> summarizeBook(int bookId) async {
-    final response = await _postOnce('/ai/books/$bookId/summary', {});
+    final response = await _postOnce('/ai/books/$bookId/summary', {}, timeout: _aiTimeout);
     final data = _handleResponse(response) as Map<String, dynamic>;
     return (data['summary'] ?? '').toString();
   }
@@ -559,10 +566,14 @@ class ApiService {
     required String question,
     List<Map<String, String>> history = const [],
   }) async {
-    final response = await _postOnce('/ai/books/$bookId/chat', {
-      'question': question,
-      'history': history,
-    });
+    final response = await _postOnce(
+      '/ai/books/$bookId/chat',
+      {
+        'question': question,
+        'history': history,
+      },
+      timeout: _aiTimeout,
+    );
     final data = _handleResponse(response) as Map<String, dynamic>;
     return (data['answer'] ?? '').toString();
   }
@@ -574,11 +585,15 @@ class ApiService {
     List<Map<String, String>> history = const [],
     int? bookId,
   }) async {
-    final response = await _postOnce('/ai/chat', {
-      'message': message,
-      'history': history,
-      if (bookId != null) 'book_id': bookId,
-    });
+    final response = await _postOnce(
+      '/ai/chat',
+      {
+        'message': message,
+        'history': history,
+        if (bookId != null) 'book_id': bookId,
+      },
+      timeout: _aiTimeout,
+    );
     final data = _handleResponse(response) as Map<String, dynamic>;
     final answer = (data['answer'] ?? data['message'] ?? '').toString().trim();
     if (answer.isEmpty) throw Exception('پاسخ خالی از سرور دریافت شد');
