@@ -89,106 +89,6 @@ class SettingsScreen extends StatelessWidget {
 
               const SizedBox(height: 24),
 
-              // ==================== پیش‌نمایش زنده ====================
-              _sectionTitle(scheme, 'پیش‌نمایش زنده', Icons.visibility_rounded),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [
-                      scheme.primary,
-                      scheme.secondary,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: scheme.primary.withOpacity(0.3),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.2),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(
-                            Icons.menu_book_rounded,
-                            color: Colors.white,
-                            size: 24,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text(
-                          AppThemes.palettes[ctrl.palette].name,
-                          style: GoogleFonts.vazirmatn(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'این یک پیش‌نمایش زنده از تم انتخابی شماست. '
-                      'رنگ‌ها، متن‌ها و عناصر رابط کاربری به این شکل نمایش داده می‌شوند.',
-                      style: GoogleFonts.vazirmatn(
-                        fontSize: 13,
-                        height: 1.6,
-                        color: Colors.white.withOpacity(0.9),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        ElevatedButton(
-                          onPressed: () {},
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: scheme.primary,
-                          ),
-                          child: Text(
-                            'دکمه نمونه',
-                            style: GoogleFonts.vazirmatn(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton(
-                          onPressed: () {},
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side:
-                                const BorderSide(color: Colors.white, width: 2),
-                          ),
-                          child: Text(
-                            'دکمه دیگر',
-                            style: GoogleFonts.vazirmatn(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
               // ==================== درباره ====================
               _sectionTitle(scheme, 'درباره', Icons.info_outline_rounded),
               const SizedBox(height: 12),
@@ -213,7 +113,7 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'نسخه 2.0.0',
+                      'نسخه 3.0.0',
                       style: GoogleFonts.vazirmatn(
                         fontSize: 12,
                         color: scheme.onSurface.withOpacity(0.6),
